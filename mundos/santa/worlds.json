@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 3,
+  "bundleUrl": "santa.mind",
+  "worlds": [
+    {
+      "id": "santa-01",
+      "targetIndex": 0,
+      "title": "El taller de Santa",
+      "intro": "Apuntá la cámara a la imagen impresa. Se abre como una puerta, y adentro es la misma hora que afuera: de día el taller fabrica patitos sin parar, de noche se apaga todo y se van a dormir. Tiene sonido.",
+      "targetAspect": 0.8,
+      "modelUrl": "santa.glb",
+      "sceneUrl": "santa.js",
+      "sizeBytes": 4814584,
+      "scaleMode": "relative",
+      "minPrintCm": 12,
+      "status": "live",
+      "updatedAt": "2026-12-28T17:00:00Z",
+      "imageUrl": "marcador.png",
+      "opening": [
+        0.9275,
+        1.1775
+      ]
+    }
+  ]
+}
