@@ -164,7 +164,7 @@ async function startAR() {
   const load = i => {
     // el modelo se baja recien cuando aparece la imagen
     if (i.world || i.loading) return; i.loading = true; pill('Abriendo el mundo…');
-    loadWorld(i.w, p => i.seen && pill(`Abriendo el mundo… ${Math.round(p * 100)}%`)).then(x => { fill(i, x); if (i.seen) pill(''); }).catch(e => { console.error(e); pill('No se pudo bajar el mundo. Volvé a apuntar a la imagen.'); }).finally(() => { i.loading = false; });
+    loadWorld(i.w, p => i.seen && pill(`Abriendo el mundo… ${Math.min(100, Math.round(p * 100))}%`)).then(x => { fill(i, x); if (i.seen) pill(''); }).catch(e => { console.error(e); pill('No se pudo bajar el mundo. Volvé a apuntar a la imagen.'); }).finally(() => { i.loading = false; });
   };
   const cam = new ARCamera({
     MindARThree, container: $('stage'), bundle: new URL(`${cfg.bundleUrl}?v=${cfg.worlds.map(w => w.updatedAt).sort().pop()}`, base).href, targets: new Map(shots.map((s, k) => [s.n, pics[k]])),
