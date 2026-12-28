@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 3,
+  "bundleUrl": "faro.mind",
+  "worlds": [
+    {
+      "id": "faro-01",
+      "targetIndex": 0,
+      "title": "El faro",
+      "targetAspect": 0.8,
+      "modelUrl": "faro.glb",
+      "sceneUrl": "faro.js",
+      "sizeBytes": 3889006,
+      "scaleMode": "relative",
+      "minPrintCm": 12,
+      "status": "live",
+      "updatedAt": "2026-12-28T03:30:00Z"
+    }
+  ]
+}
