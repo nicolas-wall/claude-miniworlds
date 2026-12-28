@@ -19,7 +19,10 @@ const LOOK = {
   haze:  [[.130, .190, .310], [.960, .740, .600], [.800, .870, .920]],
 };
 
-export async function create({ gltf, texture }) {
+// Tramos de sonidos.mp3: [inicio, duracion] en segundos
+const CUE = { gaviota: [[.2, 3.91], [4.31, 2.93], [7.44, 2.42]], sirena: [10.06, 5.85], campana: [16.11, 5.25], puerta: [21.56, 4.95] };
+
+export async function create({ gltf, texture, sound }) {
   const root = new THREE.Group(), geo = {};
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse(o => { if (o.isMesh) { const n = o.name.replace(/[._]\d+$/, ''); geo[n] = o.geometry; if (n !== 'boat') o.geometry.applyMatrix4(o.matrixWorld); else geo.boatAt = o.matrixWorld.clone(); } });
@@ -34,7 +37,7 @@ export async function create({ gltf, texture }) {
 
   const U = {
     time: { value: 0 }, k: { value: 0 }, vA: { value: new THREE.Vector3(0, 1, 0) }, eye: { value: new THREE.Vector3(0, 0, 2.3) },
-    sunDir: { value: dir(-8.5, 5) }, sunCol: { value: new THREE.Color() }, sunOn: { value: 1 }, moonDir: { value: dir(-10, 9) }, moonOn: { value: 0 }, night: { value: 0 }, flash: { value: 0 }, beam: { value: new THREE.Vector2(1, 0) },
+    sunDir: { value: dir(-8.5, 5) }, sunCol: { value: new THREE.Color() }, sunOn: { value: 1 }, moonDir: { value: dir(-10, 9) }, moonOn: { value: 0 }, night: { value: 0 }, flash: { value: 0 }, out: { value: 1 }, beam: { value: new THREE.Vector2(1, 0) },
     deep: { value: new THREE.Color() }, foam: { value: new THREE.Color() }, light: { value: new THREE.Color() }, haze: { value: new THREE.Color() },
   };
   const mapsA = { a: { value: null }, b: { value: null } }, mapsB = { a: { value: null }, b: { value: null } }, maps0 = { a: { value: null }, b: { value: null } };
@@ -131,12 +134,12 @@ export async function create({ gltf, texture }) {
   for (const out of [0, 1]) for (const s of [1, -1]) {
     const m = new THREE.ShaderMaterial({
       ...(out ? {} : inside), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, defines: out ? { OUT: 1, LAMPXY: `vec2(${LAMP.x.toFixed(3)}, ${LAMP.y.toFixed(3)})`, LAMPZ: (-LAMP.z).toFixed(3), OPENW: (OPEN.w / 2).toFixed(4), OPENH: (OPEN.h / 2).toFixed(4) } : {},
-      uniforms: { on: U.night, rot: { value: new THREE.Matrix4() } },
+      uniforms: { on: U.night, door: U.out, rot: { value: new THREE.Matrix4() } },
       vertexShader: 'varying float vX; varying vec3 vN, vV; varying float vZ; varying vec3 vR; uniform mat4 rot; void main() { vX = abs(position.x) / 3.4; vR = (rot * vec4(position, 1.0)).xyz; vZ = vR.z; vec4 q = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -q.xyz; gl_Position = projectionMatrix * q; }',
-      fragmentShader: `uniform float on; varying float vX, vZ; varying vec3 vN, vV, vR;
+      fragmentShader: `uniform float on, door; varying float vX, vZ; varying vec3 vN, vV, vR;
         void main() { float open = 1.0; float z = vZ + (${LAMP.z.toFixed(3)});
         #ifdef OUT
-          if (z < 0.0) discard; vec2 q = abs(LAMPXY + vR.xy * (LAMPZ / vR.z)); open = smoothstep(OPENW, OPENW - 0.05, q.x) * smoothstep(OPENH, OPENH - 0.05, q.y);      // solo lo que sale por el hueco
+          if (z < 0.0) discard; vec2 q = abs(LAMPXY + vR.xy * (LAMPZ / vR.z)); open = door * smoothstep(OPENW, OPENW - 0.05, q.x) * smoothstep(OPENH, OPENH - 0.05, q.y);      // solo lo que sale por el hueco
         #else
           if (z > 0.0) discard;
         #endif
@@ -196,7 +199,19 @@ export async function create({ gltf, texture }) {
   }
 
   const m4 = new THREE.Matrix4(), e = new THREE.Euler(), base = geo.boatAt.clone(), toEye = new THREE.Vector2();
-  function update(t, eye) {
+  // ───────── sonido: mar siempre; gaviotas de dia; sirena de niebla y campana de boya de noche
+  let surf = null, bits = null, next = { gull: 0, horn: 0, bell: 0 };
+  const heard = !sound ? Promise.resolve() : Promise.all([sound.load('mar.mp3'), sound.load('sonidos.mp3')]).then(([m, s]) => { if (m) { surf = sound.loop(m, .15, 26.15); bits = s; } }).catch(e => console.error('sonido', e));
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function listen(t) {
+    if (!surf) return; const n = U.night.value; surf(lerp(.95, .70, n)); if (!next.horn) next = { gull: t + rnd(2, 5), horn: t + rnd(6, 9), bell: t + rnd(3, 6) };
+    if (t > next.gull) { next.gull = t + rnd(5, 13); if (n < .5) sound.shot(bits, ...CUE.gaviota[Math.random() * 3 | 0], { gain: rnd(.16, .34), pan: rnd(-.7, .7), rate: rnd(.94, 1.08) }); }
+    if (t > next.horn) { next.horn = t + rnd(24, 34); if (n > .6) sound.shot(bits, ...CUE.sirena, { gain: .30, pan: .25 }); }
+    if (t > next.bell) { next.bell = t + rnd(9, 17); if (n > .3) sound.shot(bits, ...CUE.campana, { gain: rnd(.10, .18), pan: -.5, rate: rnd(.98, 1.01) }); }
+  }
+  /** door: cuanto se abrio la puerta (0..1); lo que sale del papel espera a que este abierta. */
+  function update(t, eye, door = 1) {
+    listen(t); U.out.value = smooth(.7, 1, door);
     U.time.value = t; U.eye.value.copy(eye);
     // el barco se hamaca con el mar
     m4.makeRotationFromEuler(e.set(Math.sin(t * 1.05) * .050, 0, Math.sin(t * .82 + 1) * .026)); m4.setPosition(0, Math.sin(t * .95) * .0045, 0); boatLocal.value.multiplyMatrices(base, m4);
@@ -206,8 +221,8 @@ export async function create({ gltf, texture }) {
       g.o.visible = U.night.value < .9; if (!g.o.visible) continue; const q = g.p + t * g.s, x = g.c[0] + Math.cos(q) * g.r[0], z = g.c[2] + Math.sin(q) * g.r[1], y = g.c[1] + Math.sin(q * 2 + g.p) * .035;
       const sg = Math.sign(g.s), vx = -Math.sin(q) * g.r[0] * sg, vz = Math.cos(q) * g.r[1] * sg; g.o.position.set(x, y, z); g.o.rotation.set(0, Math.atan2(-vz, vx), 0); g.o.rotateX(sg * .38); g.o.scale.setScalar(g.k);
       const glide = smooth(-.2, .5, Math.sin(t * .55 + g.p * 3)), f = Math.sin(t * 9.5 + g.p * 5) * lerp(.62, .07, glide) + .12; g.parts[1].rotation.x = f; g.parts[2].rotation.x = -f;
-      const m = z > 0 ? gOut : gIn; for (const p of g.parts) p.material = m;
+      const m = z > 0 && door > .97 ? gOut : gIn; for (const p of g.parts) p.material = m;
     }
   }
-  return { root, setSun, update, lite(on) { mirror.children.forEach((c, i) => c.visible = !on || c.geometry === domeGeo); } };
+  return { root, setSun, update, heard, light: U.light.value, opening() { if (bits) sound.shot(bits, ...CUE.puerta, { gain: .9, fx: true }); }, lite(on) { mirror.children.forEach((c, i) => c.visible = !on || c.geometry === domeGeo); } };
 }

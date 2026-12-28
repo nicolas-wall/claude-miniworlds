@@ -20,10 +20,12 @@
   #pill { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: rgba(11,14,20,.78); padding: 9px 14px; font-size: 12px; white-space: nowrap; z-index: 5; transition: opacity .4s; }
   #pill.found { opacity: 0; }
   #fps { position: fixed; right: 10px; top: calc(12px + env(safe-area-inset-top, 0px)); font-size: 10px; color: var(--muted); z-index: 5; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
-  #clock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: rgba(11,14,20,.78); }
+  #stage canvas { display: block; }
+  #clock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: rgba(11,14,20,.78); }
   #clock output { font-size: 15px; font-variant-numeric: tabular-nums; min-width: 5ch; }
   #clock input { width: 100%; height: 32px; accent-color: var(--signal); }
   #clock button { width: auto; padding: 10px 12px; font-size: 12px; background: var(--ink-2); color: var(--text); border: 1px solid var(--line); }
+  #btn-sound { display: grid; place-items: center; min-height: 38px; } #btn-sound[aria-pressed=true] .off, #btn-sound[aria-pressed=false] .on { display: none; }
   #clock button[aria-pressed=true] { border-color: var(--signal); color: var(--signal); }
 </style>
 <script type="importmap">
@@ -42,6 +44,7 @@
   <output id="hour" for="slider">--:--</output>
   <input id="slider" type="range" min="0" max="1439" step="5" aria-label="Hora del día">
   <button id="btn-now" aria-pressed="true">Ahora</button>
+  <button id="btn-sound" aria-pressed="true" aria-label="Sonido"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9.5l5 5m0-5l-5 5"/></svg></button>
 </div>
 
 <section class="screen" id="scr-inapp" hidden>
@@ -57,7 +60,7 @@
 <section class="screen" id="scr-start">
   <span class="eyebrow">MiniWorlds</span>
   <h1 id="title">Cargando…</h1>
-  <p>Apuntá la cámara a la imagen impresa. El mundo aparece adentro y sigue la luz de la hora que es: de día hay sol, de noche se prende el faro.</p>
+  <p>Apuntá la cámara a la imagen impresa. Se abre como una puerta, y adentro es la misma hora que afuera: de día hay sol, de noche se prende el faro. Tiene sonido.</p>
   <p id="weight"></p>
   <button id="btn-start" disabled>Activar cámara</button>
 </section>
@@ -73,6 +76,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { sunAltitude } from './js/sol.js';
+import { ARCamera } from './js/camara.js';
+import { Door } from './js/puerta.js';
+import { Sound } from './js/sonido.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const show = id => ['scr-inapp', 'scr-tls', 'scr-start', 'scr-error'].forEach(s => $(s).hidden = s !== id);
@@ -94,9 +100,13 @@ const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/thr
 async function loadWorld(w, onProgress) {
   const { create } = await import(asset(w, w.sceneUrl)), texL = new THREE.TextureLoader();
   const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(asset(w, w.modelUrl), e => e.total && onProgress?.(e.loaded / e.total));
-  const world = await create({ gltf, texture: u => texL.loadAsync(asset(w, u)) });
-  await world.setSun(sunAltitude(now())); return world;
+  const world = await create({ gltf, texture: u => texL.loadAsync(asset(w, u)), sound: { load: u => sound.load(asset(w, u)), loop: (...a) => sound.loop(...a), shot: (...a) => sound.shot(...a) } });
+  await Promise.all([world.setSun(sunAltitude(now())), Promise.race([world.heard, new Promise(r => setTimeout(r, 1500))])]); world.id = w.id; return world;      // el sonido no puede frenar la apertura
 }
+
+/* ---------- Sonido ---------- */
+const sound = window.__sound = new Sound();
+$('btn-sound').onclick = () => { sound.on = !sound.on; $('btn-sound').setAttribute('aria-pressed', sound.on); };
 
 /* ---------- Hora ---------- */
 let forced = Q.has('hora') ? Math.round(parseFloat(Q.get('hora')) * 60) : null; const worlds = [];
@@ -110,58 +120,69 @@ $('btn-now').onclick = () => { forced = null; $('slider').blur(); applyTime(); }
 setInterval(() => forced === null && applyTime(), 30000);
 
 /* ---------- Cuadro ---------- */
-const eye = new THREE.Vector3(), inv = new THREE.Matrix4(); let frames = 0, mark = 0, slow = 0, lite = false;
-function tick(renderer, scene, camera) {
-  const ms = performance.now(); frames++;
+const eye = new THREE.Vector3(9, 9, 9), inv = new THREE.Matrix4(); let frames = 0, mark = 0, slow = 0, lite = false, before = 0;
+/** items: [{ world, door, seen, loading }] */
+function tick(renderer, scene, camera, items) {
+  const ms = performance.now(), dt = Math.min(.1, (ms - before) / 1000); before = ms; frames++;
   if (ms - mark > 1000) {
     const f = frames * 1000 / (ms - mark); if (mark) { $('fps').textContent = Math.round(f) + ' fps' + (lite ? ' ·' : ''); window.__fps = f; }
     // si el telefono no llega, se apaga el reflejo, que es lo mas caro
-    if (mark && worlds.some(w => w.root.parent?.visible)) { slow = f < 22 ? slow + 1 : 0; if (slow > 3 && !lite) { lite = true; worlds.forEach(w => w.lite(true)); } }
+    if (mark && items.some(i => i.seen && i.world)) { slow = f < 22 ? slow + 1 : 0; if (slow > 3 && !lite) { lite = true; worlds.forEach(w => w.lite(true)); } }
     mark = ms; frames = 0;
   }
-  for (const w of worlds) if (w.root.parent?.visible) { w.root.updateWorldMatrix(true, false); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(w.root.matrixWorld).invert()); w.update(ms / 1000, eye); }
-  renderer.render(scene, camera);
+  let on = null;
+  for (const i of items) {
+    i.group.visible = i.seen; if (!i.seen) continue; on = i; i.door.update(dt, i.loading); if (!i.world) continue;
+    i.world.root.visible = !i.door.closed; i.group.updateWorldMatrix(true, false); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(i.group.matrixWorld).invert()); i.door.light.copy(i.world.light); i.world.update(ms / 1000, eye, i.door.k);
+  }
+  sound.update(!!on?.world && !on.door.closed, on?.door.k ?? 0, eye); renderer.render(scene, camera);
 }
+const item = w => { const i = { w, world: null, door: new Door(w.opening || [1, 1 / w.targetAspect]), group: new THREE.Group(), seen: false, loading: false }; i.group.add(i.door.group); return i; };
+const picture = (w, name) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo bajar ' + name)); i.src = asset(w, name); });
+function fill(i, world) { i.world = world; worlds.push(world); i.group.add(world.root); if (lite) world.lite(true); applyTime(); window.__ready = true; }
 
 /* ---------- Visor sin camara ---------- */
 async function viewer() {
-  show(null); $('clock').hidden = $('fps').hidden = false; applyTime();
+  show(null); $('clock').hidden = $('fps').hidden = false; applyTime(); const w = live[0], it = item(w);
   const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); $('stage').append(renderer.domElement);
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, .05, 100), holder = new THREE.Group(); scene.background = new THREE.Color(0xcfcac0); scene.add(holder);
-  const paper = new THREE.Mesh(new THREE.PlaneGeometry(1, 1 / live[0].targetAspect), new THREE.MeshBasicMaterial({ map: await new THREE.TextureLoader().loadAsync(new URL('marcador.png', base).href) })); paper.material.map.colorSpace = THREE.SRGBColorSpace; paper.renderOrder = -1; paper.material.depthWrite = false; holder.add(paper);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, .05, 100); scene.background = new THREE.Color(0xcfcac0); scene.add(it.group);
+  const map = new THREE.Texture(await picture(w, w.imageUrl)); map.needsUpdate = true; const paper = new THREE.Mesh(new THREE.PlaneGeometry(1, 1 / w.targetAspect), new THREE.ShaderMaterial({ depthWrite: false, uniforms: { map: { value: map } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform sampler2D map; varying vec2 u; void main() { gl_FragColor = vec4(texture2D(map, u).rgb, 1.0); }' })); paper.renderOrder = -1; it.group.add(paper);
   let tx = parseFloat(Q.get('x') || 0), ty = parseFloat(Q.get('y') || 0), x = tx, y = ty; const dist = parseFloat(Q.get('d') || 0);
-  addEventListener('pointermove', e => { if (e.target.closest('#clock') || Q.has('x')) return; tx = (e.clientX / innerWidth - .5) * 1.9; ty = -(e.clientY / innerHeight - .5) * 1.1; });
-  const fit = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
-  worlds.push(await loadWorld(live[0])); holder.add(worlds[0].root); applyTime(); window.__ready = true;
-  renderer.setAnimationLoop(() => { x += (tx - x) * .08; y += (ty - y) * .08; const r = dist || Math.max(2.05, 1.62 / cam.aspect); cam.position.set(Math.sin(x) * r, Math.sin(y) * r, Math.cos(x) * Math.cos(y) * r); cam.lookAt(0, 0, 0); tick(renderer, scene, cam); });
+  addEventListener('pointermove', e => { if (e.target.closest?.('#clock') || Q.has('x')) return; tx = (e.clientX / innerWidth - .5) * 1.9; ty = -(e.clientY / innerHeight - .5) * 1.1; });
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', fit); fit(); it.seen = it.loading = true;
+  const open = () => { it.world.opening?.(); it.door.open({ map: map.clone(), H: new THREE.Matrix3().set(1, 0, .5, 0, w.targetAspect, .5, 0, 0, 1) }); }; window.__open = open; $('stage').onclick = () => { if (it.world) { it.door.reset(); open(); } };
+  renderer.setAnimationLoop(() => { x += (tx - x) * .08; y += (ty - y) * .08; const r = dist || Math.max(2.4, 1.75 / cam.aspect); cam.position.set(Math.sin(x) * r, Math.sin(y) * r, Math.cos(x) * Math.cos(y) * r); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); tick(renderer, scene, cam, [it]); });
+  fill(it, await loadWorld(w)); it.loading = false; open();
 }
 
 /* ---------- AR ---------- */
 async function startAR() {
-  const btn = $('btn-start'); btn.disabled = true; btn.textContent = 'Iniciando…';
-  const { MindARThree } = await import('mindar-image-three');
-  // filtro medido con video simulado: con .0001/.001 el mundo se atrasa 8-17% del ancho; con .01/30, menos de 1%. ?cf= y ?beta= para ajustar en el telefono
-  const ar = new MindARThree({ container: $('stage'), imageTargetSrc: new URL(cfg.bundleUrl, base).href, uiScanning: 'no', uiLoading: 'no', uiError: 'no', filterMinCF: +(Q.get('cf') || .01), filterBeta: +(Q.get('beta') || 30) }), { renderer, scene, camera } = ar;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0, 0);
-  const pill = (t, found) => { $('pill').textContent = t; $('pill').classList.toggle('found', found); };
-  for (const w of live) {
-    const anchor = ar.addAnchor(w.targetIndex); let job = null, seen = false;
-    anchor.onTargetFound = () => {
-      seen = true; window.__found = (window.__found || 0) + 1;
-      // el modelo se baja recien cuando aparece la imagen
-      job ??= loadWorld(w, p => seen && pill(`Abriendo el mundo… ${Math.round(p * 100)}%`, false)).then(x => { worlds.push(x); anchor.group.add(x.root); applyTime(); job.done = true; window.__ready = true; pill('', seen); if (!seen) pill('Buscando la imagen…', false); })
-        .catch(e => { console.error(e); job = null; pill('No se pudo bajar el mundo. Volvé a apuntar a la imagen.', false); });
-      pill(job.done ? '' : 'Abriendo el mundo…', !!job.done);
-    };
-    anchor.onTargetLost = () => { seen = false; window.__lost = (window.__lost || 0) + 1; pill('Buscando la imagen…', false); };
-  }
-  try { await ar.start(); }
+  const btn = $('btn-start'); sound.unlock(); btn.disabled = true; btn.textContent = 'Iniciando…';
+  const pill = t => { $('pill').textContent = t || $('pill').textContent; $('pill').classList.toggle('found', !t); }, items = new Map(live.map(w => [w.targetIndex, item(w)]));
+  const [{ MindARThree }, ...pics] = await Promise.all([import('mindar-image-three'), ...live.map(w => picture(w, w.imageUrl))]);
+  const load = i => {
+    // el modelo se baja recien cuando aparece la imagen
+    if (i.world || i.loading) return; i.loading = true; pill('Abriendo el mundo…');
+    loadWorld(i.w, p => i.seen && pill(`Abriendo el mundo… ${Math.round(p * 100)}%`)).then(x => { fill(i, x); if (i.seen) pill(''); }).catch(e => { console.error(e); pill('No se pudo bajar el mundo. Volvé a apuntar a la imagen.'); }).finally(() => { i.loading = false; });
+  };
+  const cam = new ARCamera({
+    MindARThree, container: $('stage'), bundle: new URL(cfg.bundleUrl, base).href, targets: new Map(live.map((w, k) => [w.targetIndex, pics[k]])),
+    onFound: n => { const i = items.get(n); window.__found = (window.__found || 0) + 1; i.seen = true; if (performance.now() - (i.lostAt || 0) > 1500) i.door.reset(); if (i.world) pill(''); else load(i); },
+    onLost: n => { const i = items.get(n); window.__lost = (window.__lost || 0) + 1; i.seen = false; i.lostAt = performance.now(); pill('Buscando la imagen…'); },
+  });
+  try { await cam.start(); }
   catch (e) {
     const M = { NotAllowedError: ['Falta el permiso de cámara', 'Habilitá la cámara para este sitio en los ajustes del navegador y volvé a intentar.'], NotFoundError: ['No encontré una cámara', 'Este dispositivo no tiene una cámara que se pueda usar.'], NotReadableError: ['La cámara está ocupada', 'Otra app la está usando. Cerrala y volvé a intentar.'] };
     return fail(...(M[e?.name] || ['No se pudo iniciar la cámara', e?.message || 'El navegador no dio acceso a la cámara. Revisá el permiso y volvé a intentar.']));
   }
-  show(null); $('pill').hidden = $('clock').hidden = $('fps').hidden = false; applyTime(); window.__ar = ar;
-  renderer.setAnimationLoop(() => tick(renderer, scene, camera));
+  cam.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); items.forEach(i => cam.scene.add(i.group)); show(null); $('pill').hidden = $('clock').hidden = $('fps').hidden = false; applyTime();
+  const all = [...items.values()];
+  cam.renderer.setAnimationLoop(() => {
+    cam.update(performance.now()); const i = items.get(cam.active);
+    if (i?.world && i.door.closed && cam.locked) { i.door.open(cam.snapshot()); i.world.opening?.(); }      // se abre recien cuando el mundo esta listo y la imagen bien agarrada
+    tick(cam.renderer, cam.scene, cam.camera, all); window.__onframe?.();
+  });
+  window.__cam = cam;      // para medir desde las pruebas
 }
 
 if (VIEW) viewer().catch(e => { console.error(e); fail('No se pudo abrir el mundo', e.message); });

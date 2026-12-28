@@ -9,11 +9,16 @@
       "targetAspect": 0.8,
       "modelUrl": "faro.glb",
       "sceneUrl": "faro.js",
-      "sizeBytes": 3889006,
+      "sizeBytes": 4345047,
       "scaleMode": "relative",
       "minPrintCm": 12,
       "status": "live",
-      "updatedAt": "2026-12-28T03:45:00Z"
+      "updatedAt": "2026-12-28T14:00:00Z",
+      "imageUrl": "marcador.png",
+      "opening": [
+        0.9275,
+        1.1775
+      ]
     }
   ]
 }
