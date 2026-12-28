@@ -81,6 +81,8 @@ export async function create({ gltf, texture, sound }) {
   const mirror = new THREE.Group(); mirror.scale.y = -1; mirror.position.y = 2 * SEA; root.add(mirror);
   put(geo.terrain, solid(mapsA, { mirror: 1 }), 2, mirror); put(geo.coast, solid(mapsA, { mirror: 1, haze: .42 }), 2, mirror); put(geo.props, solid(mapsB, { mirror: 1 }), 2, mirror); put(geo.boat, solid(mapsB, { mirror: 1, local: boatLocal }), 2, mirror);
 
+  const { createNessie } = await import(new URL('nessie.js' + new URL(import.meta.url).search, import.meta.url)), nessie = createNessie({ SEA, U, inside, root, mirror });
+
   // ───────── cielo, con el sol y la luna dibujados en el mismo shader
   const domeGeo = new THREE.SphereGeometry(DOME, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2 + .02).translate(0, SEA, 0);
   const skyMat = disc => new THREE.ShaderMaterial({
@@ -212,7 +214,7 @@ export async function create({ gltf, texture, sound }) {
   /** door: cuanto se abrio la puerta (0..1); lo que sale del papel espera a que este abierta. */
   function update(t, eye, door = 1) {
     listen(t); U.out.value = smooth(.7, 1, door);
-    U.time.value = t; U.eye.value.copy(eye);
+    U.time.value = t; U.eye.value.copy(eye); nessie(t);
     // el barco se hamaca con el mar
     m4.makeRotationFromEuler(e.set(Math.sin(t * 1.05) * .050, 0, Math.sin(t * .82 + 1) * .026)); m4.setPosition(0, Math.sin(t * .95) * .0045, 0); boatLocal.value.multiplyMatrices(base, m4);
     const a = t * .62; beam.rotation.y = a; beam.visible = U.night.value > .01; U.beam.value.set(Math.cos(a), -Math.sin(a)); toEye.set(eye.x - LAMP.x, eye.z - LAMP.z).normalize(); U.flash.value = Math.pow(Math.abs(toEye.dot(U.beam.value)), 60);

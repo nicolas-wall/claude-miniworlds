@@ -97,6 +97,7 @@ export async function create({ gltf, texture, sound }) {
   });
   const mA = solid(mapsA, { haze: .42 }), mB = solid(mapsB), mC = solid(mapsC, { haze: .35 }), mV = solid(mapsS, { leaves: 1, haze: .35 });
   for (const k of ['near', 'far', 'cut']) put(geo[k], mA, 4); put(geo.static, mB, 3); for (const k of ['shell', 'site']) put(geo[k], mC, 3); put(geo.veg, mV, 5);
+  const { createYeti } = await import(new URL('yeti.js' + new URL(import.meta.url).search, import.meta.url)), yeti = createYeti({ ground: geo.far, U, inside, root });
   const outside = [put(geo.slab, solid(mapsA, { out: 1 }), 4), put(geo.deco_out, solid(mapsC, { out: 1 }), 5), put(geo.veg_out, solid(mapsS, { out: 1, leaves: 1 }), 5)];
 
   // ───────── cielo, con el sol y la luna dibujados en el mismo shader
@@ -245,7 +246,7 @@ export async function create({ gltf, texture, sound }) {
   const place = (x, y, z, r) => m1.makeRotationY(r).setPosition(x, z, -y);
   const slot = j => [-.0385 + (j % 3 - 1) * .040, (Math.floor(j / 3) - .5) * .044, .040], turn = (i, j) => Math.sin(i * 12.9 + j * 4.1) * .5;
   function update(t, eye, door = 1) {
-    const dt = last === null ? 0 : Math.min(.1, t - last); last = t; U.time.value = t; U.out.value = door > .97 ? Math.min(1, U.out.value + dt * 1.6 * (1.15 - U.out.value)) : 0; for (const o of outside) o.visible = U.out.value > .001;
+    const dt = last === null ? 0 : Math.min(.1, t - last); last = t; U.time.value = t; yeti(t, eye); U.out.value = door > .97 ? Math.min(1, U.out.value + dt * 1.6 * (1.15 - U.out.value)) : 0; for (const o of outside) o.visible = U.out.value > .001;
     // corriente: al cerrar, todo frena de a poco
     U.power.value = clamp(U.power.value + (open ? dt / 1.6 : -dt / 2.6)); const pw = smooth(0, 1, U.power.value); smoke.value += (pw * (up ? 0 : 1) - smoke.value) * Math.min(1, dt * .45 + (dt ? 0 : 1)); chimneys.visible = smoke.value > .01; air = clamp((air ?? 0) + (up ? dt : -dt) / 1.8); const flying = smooth(.5, 1, air), home = 1 - smooth(0, .5, air); for (const g of [...rider, deer, lead, rest, sky, parked, rotor]) g.begin();
     // si justo se estaban cambiando los camiones, terminan de estacionar aunque la linea ya este parada
