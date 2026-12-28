@@ -14,11 +14,17 @@
       "scaleMode": "relative",
       "minPrintCm": 12,
       "status": "live",
-      "updatedAt": "2026-12-28T14:00:00Z",
+      "updatedAt": "2026-12-28T22:41:43Z",
       "imageUrl": "marcador.png",
       "opening": [
         0.9275,
         1.1775
+      ],
+      "otherTargets": [
+        {
+          "targetIndex": 2,
+          "imageUrl": "marcador-anterior.png"
+        }
       ]
     },
     {
@@ -33,11 +39,17 @@
       "scaleMode": "relative",
       "minPrintCm": 12,
       "status": "live",
-      "updatedAt": "2026-12-28T21:34:57Z",
+      "updatedAt": "2026-12-28T22:41:43Z",
       "imageUrl": "marcador.png",
       "opening": [
         0.9275,
         1.1775
+      ],
+      "otherTargets": [
+        {
+          "targetIndex": 3,
+          "imageUrl": "marcador-anterior.png"
+        }
       ]
     }
   ]

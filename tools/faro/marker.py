@@ -1,57 +1,64 @@
-# Marcador en blanco y negro puro, estilo xilografia, dibujado a partir del render (luz, normales, profundidad, objeto).
-# Uso: marker.py <dir_trabajo> <salida.png>.  1600x2000 = 16x20 cm. El tracker necesita manchas grandes, irregulares y con mucho contraste:
-# por eso las lineas cambian de ancho y direccion todo el tiempo y no hay tramas regulares.
-import sys, numpy as np, cv2
-W, OUT = sys.argv[1:3]; L = lambda n: np.load(f'{W}/mk_{n}.npy').astype(np.float32)
-luz, nor, idd, z = L('luz'), L('normal') * 2 - 1, np.rint(L('id')[..., 0]).astype(int), L('z')[..., 0]; H, Wd = idd.shape
-rng = np.random.default_rng(4); Y, X = np.mgrid[0:H, 0:Wd].astype(np.float32); S = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
-def fbm(cx, cy, oct_=4, seed=0, rough=.5):
-    r = np.random.default_rng(seed); out = np.zeros((H, Wd), np.float32); amp = 1; tot = 0
-    for o in range(oct_): g = r.random((int(cy * 2 ** o) + 3, int(cx * 2 ** o) + 3), np.float32); out += amp * cv2.resize(g, (Wd, H), interpolation=cv2.INTER_CUBIC); tot += amp; amp *= rough
-    return (out / tot - .5) * 2
-SEA_, ROCK, STONE, BUILD, BOAT, VEG, COAST = 1, 2, 3, 4, 5, 6, 7
-lum = luz @ np.array([.25, .60, .15], np.float32); g = np.clip(lum * 1.7, 0, None); g = (g / (1 + g)) ** .62; tone = np.clip((g - .16) / .60, 0, 1)
-sky = idd == 0
-# el horizonte del render cae donde termina el plano del mar
-img = np.ones((H, Wd), np.float32)
-def carve(phase, white, soft=.10):
-    """trama de lineas: white = fraccion de blanco"""
-    f = phase - np.floor(phase); return S(-soft, soft, white - np.abs(f - .5) * 2)
-warp = fbm(5, 6, 4, 1); warp2 = fbm(14, 18, 3, 2); jit = fbm(60, 75, 2, 3)
-hor = np.argmax((idd[:, 40:300] == SEA_).mean(1) > .5)
-# ── cielo: sol con rayos anchos + nubes en bandas talladas
-sx, sy = 415., 520.; dx, dy = X - sx, Y - sy; r = np.hypot(dx, dy); a = np.arctan2(dy, dx)
-rays = carve(a / (2 * np.pi) * 34 + .35 * warp2 + .10 * np.sin(r / 90), .62 + .30 * np.sin(a * 5 + 1.3) * S(200, 700, r) - .30 * S(500, 1500, r) + .25 * warp, .16)
-cl = fbm(3.2, 9, 5, 21, .55) + .20 * np.sin(Y / 160 + X / 700); cm = S(.02, .10, cl) * S(150, 330, r)
-bands = carve((Y + 70 * warp + 26 * np.sin(X / 130 + warp * 5)) / 31, .30 + 1.5 * S(.04, .45, cl) + .25 * jit, .14)
-skyim = np.where(cm > .5, bands, rays); edge = np.abs(cm - .5) < .30; skyim = np.where(edge & (cl > 0), 1, skyim); skyim = np.where(r < 128, 1, skyim); skyim = np.where((r > 128) & (r < 143), 0, skyim); skyim = np.where((r > 143) & (r < 160), 1, skyim)
-img = np.where(sky, skyim, img)
-# ── mar: olas que se agrandan hacia adelante, con reflejo del sol
-d = np.clip((Y - hor) / (H - hor), 0, 1); ph = 26 * np.sqrt(d + .004) + (.55 * warp2 + .30 * np.sin(X / (60 + 190 * d) + 9 * warp)) * (.4 + 1.3 * d); glit = np.exp(-((X - sx) / (70 + 190 * d)) ** 2)
-img = np.where(idd == SEA_, carve(ph, np.clip(.16 + .95 * tone * .55 + .55 * glit + .28 * fbm(26, 60, 2, 8) - .10 * d, .03, .95), .16), img)
-# ── roca: trama que sigue la normal, negros plenos en la sombra y blancos plenos en la luz
-loc = cv2.GaussianBlur(tone, (0, 0), 60); det = tone - loc; t2 = np.clip(.44 + det * 2.7 + (loc - .5) * .55, 0, 1)
-rk = (idd == ROCK) | (idd == STONE) | (idd == COAST); ang = .55 * nor[..., 0] + .5 * warp
-t2 = cv2.GaussianBlur(t2, (0, 0), 3.2); rl = carve((X * np.sin(ang + .5) + Y * np.cos(ang + .5)) / 19 + 1.0 * warp2 + .3 * jit, np.clip((t2 - .30) / .36, 0, 1), .16); rl = np.where(t2 < .33, 0, np.where(t2 > .64, 1, rl)); img = np.where(rk, rl, img)
-# ── vegetacion: mancha negra con hojas blancas
-img = np.where(idd == VEG, (t2 > .60).astype(np.float32), img)
-# ── construcciones y barco: por color y luz
-red = (luz[..., 0] > luz[..., 2] * 3.2) & (luz[..., 0] > .05); bl0 = np.where(idd == BOAT, 2.6, np.where((idd == BUILD) & (Y > 1500), 2.4, np.where((idd == BUILD) & (X < 1000), 1.7, 1.25))); q = np.clip(lum * 1.7 * bl0, 0, None); q = (q / (1 + q)) ** .62; bt = np.clip((q - .30) / .40, 0, 1)
-bl = carve((Y + 5 * warp2) / 11, bt, .2); bl = np.where(bt > .62, 1, np.where(bt < .16, 0, bl)); bl = np.where(red, carve((Y + X * .25) / 13, .04 + .34 * S(.35, .8, bt), .2), bl); img = np.where((idd == BUILD) | (idd == BOAT), bl, img)
-# ── contorno: cambios de objeto y saltos de profundidad y normal
-zz = np.where(z <= 0, 60, z); lz = np.log(zz + .3); gz = np.maximum(np.abs(cv2.Sobel(lz, cv2.CV_32F, 1, 0)), np.abs(cv2.Sobel(lz, cv2.CV_32F, 0, 1)))
-nn = cv2.GaussianBlur(nor, (0, 0), 1.2); gn = sum(np.abs(cv2.Sobel(nn[..., i], cv2.CV_32F, 1, 0)) + np.abs(cv2.Sobel(nn[..., i], cv2.CV_32F, 0, 1)) for i in range(3)); solid = np.isin(idd, (BUILD, BOAT))
-ido = np.where(idd == COAST, ROCK, idd).astype(np.float32); gi = (cv2.dilate(ido, np.ones((3, 3))) != cv2.erode(ido, np.ones((3, 3))))
-line = (gz > .10) | gi | (solid & (gn > 2.2)); k = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n)); line = cv2.dilate(line.astype(np.uint8), k(3)); outer = cv2.dilate((gi & ~np.isin(idd, (VEG,))).astype(np.uint8), k(7))
-# filo blanco alrededor de las figuras para que se despeguen del fondo
-fig = np.isin(idd, (BUILD, BOAT, VEG)).astype(np.uint8); fg2 = np.isin(idd, (BUILD, BOAT)).astype(np.uint8); near_ = z < 3.55; halo = ((cv2.dilate(fig, k(19)) > 0) & (fig == 0) & (sky | (idd == SEA_))) | ((cv2.dilate((fg2 > 0).astype(np.uint8) * near_, k(17)) > 0) & (idd == ROCK)) | ((cv2.dilate(fg2, k(11)) > 0) & (fg2 == 0) & (idd == VEG)); img = np.where(halo, 1, img); img = np.where((line > 0) | (outer > 0), 0, img)
-# ── marco: listones irregulares, distintos en cada lado, para que el tracker no confunda la orientacion
-img = cv2.GaussianBlur(img.astype(np.float32), (0, 0), 1.1); m = 58; frame = np.zeros((H, Wd), bool); frame[:m] = frame[-m:] = True; frame[:, :m] = frame[:, -m:] = True
-fr = np.zeros((H, Wd), np.float32); per = np.where((Y < m) | (Y > H - m), X, Y + 777); side = np.select([Y < m, Y > H - m, X < m], [0, 1, 2], 3); dist = np.minimum.reduce([X, Y, Wd - 1 - X, H - 1 - Y])
-cuts = [np.cumsum(np.random.default_rng(50 + s).uniform(34, 118, 60)) for s in range(4)]; seg = sum(np.where(side == s, np.searchsorted(cuts[s], per.ravel()).reshape(H, Wd), 0) for s in range(4)); hh = lambda q: np.modf(np.abs(np.sin(q * 12.9898 + side * 78.233) * 43758.5453))[0]
-kind = hh(seg); fr = np.where(kind < .30, 1, np.where(kind < .55, (np.abs(dist - 27) < 9 + 8 * hh(seg + 9)).astype(np.float32), np.where(kind < .78, (((per + dist * (1 if True else 0)) / 15 % 1) < .5).astype(np.float32), 0))); fr = np.where((dist < 9) | (dist > m - 12), 0, fr); img = np.where(frame, cv2.GaussianBlur(fr.astype(np.float32), (0, 0), .9), img)
-bw = (img > .5).astype(np.uint8) * 255
-# limpia motas menores a ~0.4 mm que la impresora pierde
-for v in (0, 1):
-    n, lab, st, _ = cv2.connectedComponentsWithStats((bw == 255 * v).astype(np.uint8), connectivity=8); bad = st[:, 4] < 22; bad[0] = False; bw[bad[lab]] = 255 * (1 - v)
-big = cv2.resize(bw, (Wd * 2, H * 2), interpolation=cv2.INTER_CUBIC); big = cv2.GaussianBlur(big, (0, 0), 1.3); big = ((big > 127) * 255).astype(np.uint8); cv2.imwrite(OUT, big); print(OUT, big.shape, 'blanco', round((bw > 0).mean(), 2), 'horizonte', hor)
+# Marcador en blanco y negro puro, estilo xilografia: un mapa antiguo que se abre al medio. No muestra nada de lo que hay adentro.
+# Mar oscuro y tierra clara, para que el tracker no lo confunda con la puerta del taller de Santa. Uso: marker.py <salida.png>
+import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from grabado import *
+OUT = sys.argv[1]; rng = np.random.default_rng(8); warp, fine = fbm(4, 5, 3, 21), fbm(16, 20, 3, 22); rot = lambda q, a, x, y, k=1: [(x + k * (u * np.cos(a) - v * np.sin(a)), y + k * (u * np.sin(a) + v * np.cos(a))) for u, v in q]
+# ── costas: manchas de tierra deformadas por ruido; el mar se graba con lineas que siguen la orilla
+blob = lambda x, y, a, b: 1 - np.hypot((X - x) / a, (Y - y) / b)
+land = np.maximum.reduce([blob(1130, 640, 330, 300), blob(1330, 860, 170, 190), blob(60, 1010, 300, 330), blob(1560, 1330, 210, 170), blob(690, 1000, 100, 75), blob(700, 1880, 260, 120), blob(560, 560, 80, 60)]) + .42 * fbm(6, 7, 5, 40); LD = (cv2.GaussianBlur(land, (0, 0), 3) > .06).astype(np.uint8)
+n, lab, st, _ = cv2.connectedComponentsWithStats(LD, connectivity=8); LD = np.isin(lab, [i for i in range(1, n) if st[i, 4] > 1400]).astype(np.uint8); out = cv2.distanceTransform(1 - LD, cv2.DIST_L2, 5); inn = cv2.distanceTransform(LD, cv2.DIST_L2, 5)
+sea = carve((out + 3 * fine) / 25 + .15, np.clip(.74 - out / 260, 0, 1)); wv = carve((Y + 12 * np.sin(X / 34 + 3 * warp) + 30 * warp) / 46, .20 * (fbm(9, 12, 2, 44) > .02)); img = np.where(out > 120, np.maximum(sea * (out < 150), wv), sea)
+img = np.where(LD > 0, 1, img).astype(np.float32); img = np.where((inn > 0) & (inn < 8), 0, img); img = np.where((LD > 0) & (inn > 14) & (inn < 46) & (carve((X + Y * .5) / 17, .62) < .5) & (warp + fine * .5 > .02), 0, img)
+# ── rumbos que salen de la rosa de los vientos
+CX, CY = 400, 1480
+for k in range(16): a = k * PI / 8 + .09; img = lay(img, stroke([(CX, CY), (CX + 2600 * np.cos(a), CY + 2600 * np.sin(a))], 5) * (LD == 0), 1)
+# ── cerros y bosques sobre la tierra
+def free(x, y, r): return LD[int(max(y - r, 60)):int(y + r * .5), int(max(x - r, 60)):int(min(x + r, 1540))].min() > 0
+XM = (1105, 610); used = [(*XM, 130)]
+def hill(x, y, h, w):
+    global img; top = (x + w * .06, y - h); L_ = spl([(x - w, y), (x - w * .45, y - h * .45), top], 8); R_ = spl([top, (x + w * .35, y - h * .60), (x + w, y)], 8); img = lay(img, poly([*L_, *R_]), 1); sh = poly([*R_, (x + w * .30, y), (x + w * .10, y - h * .45), top]); img = lay(img, sh, carve((X * .7 + Y) / 15, .34)); img = lay(img, stroke([*L_, *R_], 8), 0)
+def tree(x, y, h):
+    global img; img = lay(img, disc(x, y - h * .62, h * .44 + 5), 1); img = lay(img, stroke([(x, y), (x, y - h * .5)], 7), 0); img = lay(img, disc(x, y - h * .62, h * .42), 0); img = lay(img, disc(x - h * .12, y - h * .72, h * .17), 1)
+todo = []
+for kind, r, cnt in (('h', 74, 9), ('t', 38, 34)):
+    for _ in range(4000):
+        if cnt == 0: break
+        x, y = rng.uniform(80, 1520), rng.uniform(330, 1920)
+        if free(x, y, r + 8) and all(np.hypot(x - a, (y - b) * 1.25) > r + c for a, b, c in used): used.append((x, y, r * .8)); todo.append((y, x, kind)); cnt -= 1
+for y, x, k in sorted(todo): hill(x, y, rng.uniform(80, 122), rng.uniform(58, 78)) if k == 'h' else tree(x, y, rng.uniform(46, 60))
+# ── derrotero punteado hasta la X
+rt = spl([(CX + 190, CY - 110), (720, 1270), (930, 1290), (1040, 1110), (870, 930), (930, 760), (1060, 650)], 60); acc = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(rt, axis=0).T))])
+for d in np.arange(0, acc[-1] - 40, 58): a, b = [np.array([np.interp(q, acc, rt[:, 0]), np.interp(q, acc, rt[:, 1])]) for q in (d, d + 32)]; img = lay(img, stroke([a, b], 32), 1); img = lay(img, stroke([a, b], 15), 0)
+img = lay(img, disc(*XM, 112), 1)
+for a in (.70, 2.42): c, s = np.cos(a), np.sin(a); img = lay(img, poly(spl([(XM[0] - 92 * c, XM[1] - 92 * s), (XM[0] + 15 * s, XM[1] - 17 * c), (XM[0] + 98 * c, XM[1] + 94 * s), (XM[0] - 17 * s, XM[1] + 15 * c), (XM[0] - 92 * c, XM[1] - 92 * s)])), 0)
+img = lay(img, stroke([(XM[0] - 66, XM[1] - 58), (XM[0] + 68, XM[1] + 58)], 24), 0); img = lay(img, stroke([(XM[0] + 66, XM[1] - 62), (XM[0] - 64, XM[1] + 60)], 24), 0)
+# ── rosa de los vientos
+img = lay(img, disc(CX, CY, 262), 0); img = lay(img, disc(CX, CY, 250), 1); ring = np.hypot(X - CX, Y - CY); an = np.arctan2(Y - CY, X - CX) - .09; img = lay(img, S(3, -3, np.abs(ring - 222) - 13), carve(an * 16 / PI, .5, .05)); img = lay(img, S(2, -2, np.abs(ring - 200) - 4), 0); img = lay(img, S(2, -2, np.abs(ring - 242) - 4), 0)
+for k0, L, w in ((.5, 176, 30), (0, 268, 46)):
+    for k in range(4):
+        a = (k + k0) * PI / 2 + .09; L2 = 330 if (k0 == 0 and k == 3) else L; tip = (CX + L2 * np.cos(a), CY + L2 * np.sin(a)); A = [(CX + w * 1.414 * np.cos(a + s * PI / 4), CY + w * 1.414 * np.sin(a + s * PI / 4)) for s in (-1, 1)]; m = poly([(CX, CY), A[0], tip, A[1]]); img = lay(img, grow(m, 15), 1); img = lay(img, m, 0); img = lay(img, shrink(poly([(CX, CY), A[1], tip]), 11), 1)
+img = lay(img, disc(CX, CY, 30), 0); img = lay(img, disc(CX, CY, 17), 1)
+# ── serpiente marina
+def serp(x, y, k):
+    global img; bodies = [(-10, 175, 118, 40), (215, 150, 92, 33), (395, 112, 64, 25)]
+    for bx, w, h, t in bodies:
+        c = spl([(x + k * (bx - w / 2), y + 26), (x + k * (bx - w * .40), y - h * .55), (x + k * bx, y - h), (x + k * (bx + w * .40), y - h * .55), (x + k * (bx + w / 2), y + 26)], 20); img = lay(img, stroke(c, int(t * 2 + 22)), 0); m = stroke(c, t * 2); img = lay(img, m, 1); mid = stroke(c, int(t * 1.0)); cr = np.arctan2(Y - y - 10, X - x - k * bx); img = lay(img, m * (1 - mid) * (np.hypot(X - x - k * bx, Y - y - 10) < h + 4), carve(cr * 7, .50)); img = lay(img, stroke(c, 5), 0)
+        for q in (.30, .5, .70): i = int(q * (len(c) - 1)); p, d = c[i], c[min(i + 1, len(c) - 1)] - c[i]; nrm = np.array([d[1], -d[0]]) / (np.hypot(*d) + 1e-6); nrm *= np.sign(-nrm[1]) or 1; tt = np.array([nrm[1], -nrm[0]]); f_ = poly([p + nrm * (t - 3) - tt * 15, p + nrm * (t + 30) + tt * 12, p + nrm * (t - 3) + tt * 17]); img = lay(img, grow(f_, 11), 0); img = lay(img, f_, 1)
+    nk = spl([(x - k * 150, y + 30), (x - k * 168, y - 90), (x - k * 118, y - 190), (x - k * 170, y - 262), (x - k * 238, y - 248)], 20); img = lay(img, stroke(nk, 90), 0); m = stroke(nk, 68); img = lay(img, m, 1); img = lay(img, m * (X * k > (x - k * 150) * k), carve((Y + X * .3) / 19, .52))
+    hd = [(-150, -300), (-205, -318), (-262, -292), (-330, -268), (-338, -246), (-280, -240), (-326, -216), (-318, -200), (-240, -206), (-176, -218)]; m = poly(spl([(x + k * a, y + b) for a, b in hd + hd[:1]])); img = lay(img, grow(m, 19), 0); img = lay(img, m, 1); img = lay(img, disc(x - k * 222, y - 276, 15), 0); img = lay(img, disc(x - k * 226, y - 280, 5), 1); img = lay(img, stroke([(x - k * 322, y - 236), (x - k * 236, y - 238)], 7), 0)
+    ear = poly([(x - k * 168, y - 300), (x - k * 120, y - 352), (x - k * 138, y - 262)]); img = lay(img, grow(ear, 13), 0); img = lay(img, ear, 1)
+    tl = poly([(x + k * 462, y + 20), (x + k * 486, y - 62), (x + k * 448, y - 112), (x + k * 506, y - 88), (x + k * 556, y - 124), (x + k * 520, y - 54), (x + k * 500, y + 20)]); img = lay(img, grow(tl, 17), 0); img = lay(img, tl, 1)
+    for i, (a, b, l) in enumerate(((-120, 34, 230), (130, 30, 170), (330, 32, 130), (480, 30, 120), (0, 60, 420), (300, 62, 260))): c = spl([(x + k * (a - l / 2), y + b), (x + k * (a - l / 4), y + b - 11), (x + k * a, y + b), (x + k * (a + l / 4), y + b - 11), (x + k * (a + l / 2), y + b)]); img = lay(img, stroke(c, 30), 0); img = lay(img, stroke(c, 11), 1)
+serp(1130, 1750, .72)
+# ── cartela con el titulo
+sx, sy, dg = 436, 262, 4; bd = np.zeros((330, 740), np.uint8); cv2.fillPoly(bd, [fix(spl([(40, 60), (200, 44), (370, 58), (540, 40), (700, 58), (690, 160), (704, 268), (540, 252), (370, 272), (200, 256), (38, 270), (52, 165), (40, 60)]))], 255, cv2.LINE_AA, 4); b = tilt(bd, sx, sy, dg)
+for s in (-1, 1): rl = poly(rot([(s * 300, -84), (s * 356, -60), (s * 362, 120), (s * 300, 132)], -np.radians(dg), sx, sy)); img = lay(img, grow(rl, 23), 0); img = lay(img, rl, carve(X / 15, .5))
+img = lay(img, grow(b, 29), 0); img = lay(img, b, 1); img = lay(img, shrink(b, 21) - shrink(b, 29), 0); img = lay(img, tilt(words(700, 240, [('TIERRA', 76, 66, 0), ('INCÓGNITA', 74, 146, 0)]), sx, sy, dg), 0)
+# ── leyenda junto a la X
+lx, ly = 1235, 392; tg = poly(rot([(-235, -50), (225, -56), (262, -2), (228, 52), (-232, 50), (-205, 0)], .07, lx, ly)); img = lay(img, grow(tg, 25), 0); img = lay(img, tg, 1); img = lay(img, tilt(words(460, 110, [('¿QUÉ HAY ACÁ?', 50, 57, 0)]), lx + 12, ly, -4), 0)
+# ── papel viejo: bordes quemados, pliegue del medio y graduacion en dos lados
+ed = np.minimum.reduce([X - 58, 1541 - X, Y - 58, 1941 - Y]); q = ed + 16 * fine + 10 * warp; img = lay(img, S(34, 30, q), 1); img = lay(img, S(26, 22, q), 0)
+for cx, cy, r in ((1560, 40, 210), (40, 1960, 170), (1530, 1960, 90)): b_ = np.hypot(X - cx, Y - cy) + 46 * fine + 40 * warp - r; img = lay(img, S(26, 22, b_), 1); img = lay(img, S(8, 4, b_), 0); img = np.where((b_ < -20) & (b_ > -95), carve(b_ / 26, .34), img)
+img = lay(img, S(10, 7, np.abs(X - 800 + 5 * fine)), 0); img = lay(img, S(3.5, 1.5, np.abs(X - 800 + 5 * fine)), 1)
+for y in (735, 1385): m = S(6, 3, np.abs(Y - y + 6 * fine + 8 * warp)) * (np.sin(X / 37 + 9 * warp) > -.35); img = lay(img, m, np.where(cv2.GaussianBlur(img.astype(np.float32), (0, 0), 14) > .5, 0, 1))
+finish(img, 1300, OUT)
