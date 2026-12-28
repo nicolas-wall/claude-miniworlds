@@ -190,8 +190,9 @@ export async function create({ gltf, texture }) {
     const need = k <= .004 ? [lo, lo] : k >= .996 ? [hi, hi] : [lo, hi], [a, b] = await Promise.all(need.map(loadState)); if (id !== want) return;
     mapsA.a.value = a.A; mapsA.b.value = b.A; mapsB.a.value = a.B; mapsB.b.value = b.B; maps0.a.value = a.sky; maps0.b.value = b.sky; U.k.value = k;
     const w = [0, 0, 0]; w[STATES.indexOf(lo)] += 1 - k; w[STATES.indexOf(hi)] += k; setLook(w); U.vA.value.set(w[2], w[1], w[0]);
-    U.sunDir.value.copy(dir(-8.6, clamp(alt * .62, -4, 13.6))); U.sunOn.value = smooth(-5, -.5, alt); U.sunCol.value.setRGB(1, lerp(.50, .93, smooth(0, 24, alt)), lerp(.16, .78, smooth(0, 30, alt)));
-    U.moonDir.value.copy(dir(-9.5, lerp(1.5, 11.5, smooth(-5, -28, alt)))); U.moonOn.value = smooth(-5, -12, alt); U.night.value = smooth(3, -7, alt);
+    const el = alt > 0 ? 8.2 * (1 - Math.exp(-alt * .62 / 8.2)) : Math.max(alt * .62, -4);      // sube cada vez menos, para que el disco no se salga del cuadro al mediodia
+    U.sunDir.value.copy(dir(-6, el)); U.sunOn.value = smooth(-5, -.5, alt); U.sunCol.value.setRGB(1, lerp(.50, .93, smooth(0, 24, alt)), lerp(.16, .78, smooth(0, 30, alt)));
+    U.moonDir.value.copy(dir(-6, lerp(1.5, 8.2, smooth(-5, -28, alt)))); U.moonOn.value = smooth(-5, -12, alt); U.night.value = smooth(3, -7, alt);
   }
 
   const m4 = new THREE.Matrix4(), e = new THREE.Euler(), base = geo.boatAt.clone(), toEye = new THREE.Vector2();
