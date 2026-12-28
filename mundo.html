@@ -158,15 +158,16 @@ async function viewer() {
 /* ---------- AR ---------- */
 async function startAR() {
   const btn = $('btn-start'); sound.unlock(); btn.disabled = true; btn.textContent = 'Iniciando…';
-  const pill = t => { $('pill').textContent = t || $('pill').textContent; $('pill').classList.toggle('found', !t); }, items = new Map(live.map(w => [w.targetIndex, item(w)]));
-  const [{ MindARThree }, ...pics] = await Promise.all([import('mindar-image-three'), ...live.map(w => picture(w, w.imageUrl))]);
+  const pill = t => { $('pill').textContent = t || $('pill').textContent; $('pill').classList.toggle('found', !t); }, // un mundo puede tener mas de una imagen: las hojas viejas siguen abriendo el mismo mundo
+    shots = live.flatMap(w => { const it = item(w); return [w, ...(w.otherTargets || [])].map(t => ({ n: t.targetIndex, url: t.imageUrl, it })); }), items = new Map(shots.map(s => [s.n, s.it]));
+  const [{ MindARThree }, ...pics] = await Promise.all([import('mindar-image-three'), ...shots.map(s => picture(s.it.w, s.url))]);
   const load = i => {
     // el modelo se baja recien cuando aparece la imagen
     if (i.world || i.loading) return; i.loading = true; pill('Abriendo el mundo…');
     loadWorld(i.w, p => i.seen && pill(`Abriendo el mundo… ${Math.round(p * 100)}%`)).then(x => { fill(i, x); if (i.seen) pill(''); }).catch(e => { console.error(e); pill('No se pudo bajar el mundo. Volvé a apuntar a la imagen.'); }).finally(() => { i.loading = false; });
   };
   const cam = new ARCamera({
-    MindARThree, container: $('stage'), bundle: new URL(`${cfg.bundleUrl}?v=${cfg.worlds.map(w => w.updatedAt).sort().pop()}`, base).href, targets: new Map(live.map((w, k) => [w.targetIndex, pics[k]])),
+    MindARThree, container: $('stage'), bundle: new URL(`${cfg.bundleUrl}?v=${cfg.worlds.map(w => w.updatedAt).sort().pop()}`, base).href, targets: new Map(shots.map((s, k) => [s.n, pics[k]])),
     onFound: n => { const i = items.get(n); window.__found = (window.__found || 0) + 1; i.seen = true; if (performance.now() - (i.lostAt || 0) > 1500) i.door.reset(); if (i.world) pill(''); else load(i); },
     onLost: n => { const i = items.get(n); window.__lost = (window.__lost || 0) + 1; i.seen = false; i.lostAt = performance.now(); pill('Buscando la imagen…'); },
   });
@@ -175,8 +176,7 @@ async function startAR() {
     const M = { NotAllowedError: ['Falta el permiso de cámara', 'Habilitá la cámara para este sitio en los ajustes del navegador y volvé a intentar.'], NotFoundError: ['No encontré una cámara', 'Este dispositivo no tiene una cámara que se pueda usar.'], NotReadableError: ['La cámara está ocupada', 'Otra app la está usando. Cerrala y volvé a intentar.'] };
     return fail(...(M[e?.name] || ['No se pudo iniciar la cámara', e?.message || 'El navegador no dio acceso a la cámara. Revisá el permiso y volvé a intentar.']));
   }
-  cam.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); items.forEach(i => cam.scene.add(i.group)); show(null); $('pill').hidden = $('clock').hidden = $('fps').hidden = false; applyTime();
-  const all = [...items.values()];
+  cam.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); const all = [...new Set(items.values())]; all.forEach(i => cam.scene.add(i.group)); show(null); $('pill').hidden = $('clock').hidden = $('fps').hidden = false; applyTime();
   cam.renderer.setAnimationLoop(() => {
     cam.update(performance.now()); const i = items.get(cam.active);
     if (i?.world && i.door.closed && cam.locked) { i.door.open(cam.snapshot()); i.world.opening?.(); }      // se abre recien cuando el mundo esta listo y la imagen bien agarrada

@@ -118,6 +118,7 @@ Por eso `bundleUrl` es propiedad de un grupo, no constante global.
 
 - `id` — **inmutable, nunca se reusa.** Es la clave de analytics histórico.
 - `targetIndex` — índice dentro del bundle `.mind`. Lo devuelve MindAR al detectar.
+- `otherTargets` — opcional: otras imágenes que abren el mismo mundo (`targetIndex` e `imageUrl`). Sirve para que las hojas ya impresas sigan andando al cambiar la imagen.
 - `folder` — carpeta del mundo dentro de `mundos/`. Las demás rutas del mundo son relativas a ella.
 - `sizeBytes` — permite advertir *"3,9 MB, ¿continuar?"* antes de quemarle datos al usuario.
 - `minPrintCm` — límite duro de impresión, no sugerencia (ver 6.3).
