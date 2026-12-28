@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="es"><meta charset="utf-8"><title>Compilar marcadores</title>
+<!-- Junta los marcadores de mundos/worlds.json en un solo archivo de reconocimiento. Servir el repo en localhost, abrir esta pagina y guardar el archivo en mundos/.
+     Se compila a 800 px de ancho: la camara nunca ve el marcador mas grande que eso, y a 1600 el archivo pesa un tercio mas sin reconocer mejor. -->
+<pre id="log">Compilando…</pre>
+<script type="module">
+const log = t => document.getElementById('log').textContent += '\n' + t;
+await import('https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js');
+const base = new URL('../mundos/', location.href), cfg = await (await fetch(new URL('worlds.json', base))).json(), W = 800;
+const list = [...cfg.worlds].sort((a, b) => a.targetIndex - b.targetIndex); if (list.some((w, i) => w.targetIndex !== i)) throw log('Los targetIndex tienen que ser 0, 1, 2… sin huecos.');
+const pics = await Promise.all(list.map(async w => { const i = new Image(); i.src = new URL(w.folder + w.imageUrl, base); await i.decode(); const c = document.createElement('canvas'); c.width = W; c.height = Math.round(W * i.height / i.width); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); const o = new Image(); o.src = c.toDataURL(); await o.decode(); return o; }));
+const c = new MINDAR.IMAGE.Compiler(), data = await c.compileImageTargets(pics, () => {});
+data.forEach((d, i) => log(`${i} ${list[i].id}: ${d.matchingData.map(m => m.maximaPoints.length + m.minimaPoints.length).join(' ')} puntos por escala`));
+const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await c.exportData()])); a.download = a.textContent = cfg.bundleUrl; a.id = 'listo'; document.body.append(a);
+</script>

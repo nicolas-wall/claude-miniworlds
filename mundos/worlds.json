@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 4,
+  "bundleUrl": "mundos.mind",
+  "worlds": [
+    {
+      "id": "faro-01",
+      "targetIndex": 0,
+      "title": "El faro",
+      "folder": "faro/",
+      "targetAspect": 0.8,
+      "modelUrl": "faro.glb",
+      "sceneUrl": "faro.js",
+      "sizeBytes": 4345047,
+      "scaleMode": "relative",
+      "minPrintCm": 12,
+      "status": "live",
+      "updatedAt": "2026-12-28T14:00:00Z",
+      "imageUrl": "marcador.png",
+      "opening": [
+        0.9275,
+        1.1775
+      ]
+    },
+    {
+      "id": "santa-01",
+      "targetIndex": 1,
+      "title": "El taller de Santa",
+      "folder": "santa/",
+      "targetAspect": 0.8,
+      "modelUrl": "santa.glb",
+      "sceneUrl": "santa.js",
+      "sizeBytes": 3279798,
+      "scaleMode": "relative",
+      "minPrintCm": 12,
+      "status": "live",
+      "updatedAt": "2026-12-28T17:28:22Z",
+      "imageUrl": "marcador.png",
+      "opening": [
+        0.9275,
+        1.1775
+      ]
+    }
+  ]
+}

@@ -60,7 +60,7 @@
 <section class="screen" id="scr-start">
   <span class="eyebrow">MiniWorlds</span>
   <h1 id="title">Cargando…</h1>
-  <p id="intro">Apuntá la cámara a la imagen impresa. Se abre como una puerta, y adentro es la misma hora que afuera. Tiene sonido.</p>
+  <p id="intro">Cualquiera de las imágenes de MiniWorlds sirve. Se abre como una puerta, y adentro es la misma hora que afuera. Tiene sonido.</p>
   <p id="weight"></p>
   <button id="btn-start" disabled>Activar cámara</button>
 </section>
@@ -86,22 +86,22 @@ const fail = (t, b) => { $('err-title').textContent = t; $('err-body').textConte
 $('btn-retry').onclick = () => location.reload();
 
 /* ---------- Datos: que mundos hay ---------- */
-const pack = /^[a-z0-9-]+$/.test(Q.get('c') || '') ? Q.get('c') : 'faro', base = new URL(`./mundos/${pack}/`, location.href);
+const base = new URL('./mundos/', location.href);      // un solo QR: la camara reconoce cualquiera de las imagenes. Los QR viejos traen ?c=<carpeta>, que solo elige que muestra el visor
 const VIEW = Q.has('ver');                       // ?ver = visor sin camara, para mirar el mundo en la compu
 let cfg;
 try { const r = await fetch(new URL('worlds.json', base), { cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status); cfg = await r.json(); }
-catch (e) { fail('No se encontró el mundo', `No pude leer la lista de mundos de "${pack}" (${e.message}).`); throw e; }
-const live = cfg.worlds.filter(w => w.status === 'live'), asset = (w, u) => { const x = new URL(u, base); x.searchParams.set('v', w.updatedAt); return x.href; };
-$('title').textContent = document.title = live[0].title; if (live[0].intro) $('intro').textContent = live[0].intro;
-$('weight').textContent = `Descarga hasta ${(live.reduce((s, w) => s + w.sizeBytes, 0) / 1e6).toFixed(1).replace('.', ',')} MB cuando encuentra la imagen.`;
+catch (e) { fail('No se encontró el mundo', `No pude leer la lista de mundos (${e.message}).`); throw e; }
+const live = cfg.worlds.filter(w => w.status === 'live'), asset = (w, u) => { const x = new URL(w.folder + u, base); x.searchParams.set('v', w.updatedAt); return x.href; };
+$('title').textContent = 'Apuntá a la imagen';
+$('weight').textContent = `Hay ${live.length} mundos. Cada uno baja recién cuando aparece su imagen: hasta ${(Math.max(...live.map(w => w.sizeBytes)) / 1e6).toFixed(1).replace('.', ',')} MB.`;
 
 /* ---------- Carga diferida de un mundo ---------- */
 const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
 async function loadWorld(w, onProgress) {
-  const { create } = await import(asset(w, w.sceneUrl)), texL = new THREE.TextureLoader();
+  const { create } = await import(asset(w, w.sceneUrl)), texL = new THREE.TextureLoader(), ch = sound.channel();
   const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(asset(w, w.modelUrl), e => e.total && onProgress?.(e.loaded / e.total));
-  const world = await create({ gltf, texture: u => texL.loadAsync(asset(w, u)), sound: { load: u => sound.load(asset(w, u)), loop: (...a) => sound.loop(...a), shot: (...a) => sound.shot(...a) } });
-  await Promise.all([world.setSun(sunAltitude(now()), now()), Promise.race([world.heard, new Promise(r => setTimeout(r, 1500))])]); world.id = w.id; return world;      // el sonido no puede frenar la apertura
+  const world = await create({ gltf, texture: u => texL.loadAsync(asset(w, u)), sound: { load: u => sound.load(asset(w, u)), loop: (...a) => ch.loop(...a), shot: (...a) => ch.shot(...a) } });
+  await Promise.all([world.setSun(sunAltitude(now()), now()), Promise.race([world.heard, new Promise(r => setTimeout(r, 1500))])]); world.id = w.id; world.channel = ch; return world;      // el sonido no puede frenar la apertura
 }
 
 /* ---------- Sonido ---------- */
@@ -135,7 +135,7 @@ function tick(renderer, scene, camera, items) {
     i.group.visible = i.seen; if (!i.seen) continue; on = i; i.door.update(dt, i.loading); if (!i.world) continue;
     i.world.root.visible = !i.door.closed; i.group.updateWorldMatrix(true, false); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(i.group.matrixWorld).invert()); i.door.light.copy(i.world.light); i.world.update(ms / 1000, eye, i.door.k);
   }
-  sound.update(!!on?.world && !on.door.closed, on?.door.k ?? 0, eye); renderer.render(scene, camera);
+  if (on?.world) sound.focus(on.world.channel); sound.update(!!on?.world && !on.door.closed, on?.door.k ?? 0, eye); renderer.render(scene, camera);
 }
 const item = w => { const i = { w, world: null, door: new Door(w.opening || [1, 1 / w.targetAspect]), group: new THREE.Group(), seen: false, loading: false }; i.group.add(i.door.group); return i; };
 const picture = (w, name) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo bajar ' + name)); i.src = asset(w, name); });
@@ -143,7 +143,7 @@ function fill(i, world) { i.world = world; worlds.push(world); i.group.add(world
 
 /* ---------- Visor sin camara ---------- */
 async function viewer() {
-  show(null); $('clock').hidden = $('fps').hidden = false; applyTime(); const w = live[0], it = item(w);
+  show(null); $('clock').hidden = $('fps').hidden = false; applyTime(); const w = live.find(w => w.folder === Q.get('c') + '/') || live[0], it = item(w); document.title = w.title;
   const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); $('stage').append(renderer.domElement);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, .05, 100); scene.background = new THREE.Color(0xcfcac0); scene.add(it.group);
   const map = new THREE.Texture(await picture(w, w.imageUrl)); map.needsUpdate = true; const paper = new THREE.Mesh(new THREE.PlaneGeometry(1, 1 / w.targetAspect), new THREE.ShaderMaterial({ depthWrite: false, uniforms: { map: { value: map } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform sampler2D map; varying vec2 u; void main() { gl_FragColor = vec4(texture2D(map, u).rgb, 1.0); }' })); paper.renderOrder = -1; it.group.add(paper);
@@ -166,7 +166,7 @@ async function startAR() {
     loadWorld(i.w, p => i.seen && pill(`Abriendo el mundo… ${Math.round(p * 100)}%`)).then(x => { fill(i, x); if (i.seen) pill(''); }).catch(e => { console.error(e); pill('No se pudo bajar el mundo. Volvé a apuntar a la imagen.'); }).finally(() => { i.loading = false; });
   };
   const cam = new ARCamera({
-    MindARThree, container: $('stage'), bundle: new URL(cfg.bundleUrl, base).href, targets: new Map(live.map((w, k) => [w.targetIndex, pics[k]])),
+    MindARThree, container: $('stage'), bundle: new URL(`${cfg.bundleUrl}?v=${cfg.worlds.map(w => w.updatedAt).sort().pop()}`, base).href, targets: new Map(live.map((w, k) => [w.targetIndex, pics[k]])),
     onFound: n => { const i = items.get(n); window.__found = (window.__found || 0) + 1; i.seen = true; if (performance.now() - (i.lostAt || 0) > 1500) i.door.reset(); if (i.world) pill(''); else load(i); },
     onLost: n => { const i = items.get(n); window.__lost = (window.__lost || 0) + 1; i.seen = false; i.lostAt = performance.now(); pill('Buscando la imagen…'); },
   });

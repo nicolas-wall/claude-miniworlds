@@ -91,17 +91,18 @@ Por eso `bundleUrl` es propiedad de un grupo, no constante global.
 
 ---
 
-## 5. Esquema de datos (v3)
+## 5. Esquema de datos (v4)
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "bundleUrl": "/targets/campana-v1.mind",
   "worlds": [
     {
       "id": "patio-01",
       "targetIndex": 0,
       "title": "El patio de atrás",
+      "folder": "patio/",
       "modelUrl": "/scenes/patio-v3.glb",
       "sizeBytes": 3900000,
       "scaleMode": "relative",
@@ -117,11 +118,19 @@ Por eso `bundleUrl` es propiedad de un grupo, no constante global.
 
 - `id` — **inmutable, nunca se reusa.** Es la clave de analytics histórico.
 - `targetIndex` — índice dentro del bundle `.mind`. Lo devuelve MindAR al detectar.
+- `folder` — carpeta del mundo dentro de `mundos/`. Las demás rutas del mundo son relativas a ella.
 - `sizeBytes` — permite advertir *"3,9 MB, ¿continuar?"* antes de quemarle datos al usuario.
 - `minPrintCm` — límite duro de impresión, no sugerencia (ver 6.3).
 - `status` (`draft` / `live` / `retired`) — apagar un mundo sin deploy.
 - `updatedAt` — cache-busting. Sin esto el CDN sirve el `.glb` viejo y no se entiende por qué no actualiza.
 - `schemaVersion` — presente desde el día uno para permitir migración.
+
+**Cómo está implementado:** `mundos/worlds.json` lista todos los mundos,
+`mundos/mundos.mind` los reconoce a todos y `mundo.html` es la única URL (un
+solo QR). Los QR viejos con `?c=faro` o `?c=santa` siguen sirviendo: abren
+cualquier imagen. **Para agregar un mundo:** carpeta nueva, entrada en
+`worlds.json` con el `targetIndex` siguiente, y recompilar el bundle abriendo
+`tools/compilar.html` en localhost.
 
 **Descartado del schema:** `placements` (dónde está físicamente cada copia).
 Al no estar la experiencia atada a un lugar, la ubicación no es dato del
