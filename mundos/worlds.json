@@ -29,11 +29,11 @@
       "targetAspect": 0.8,
       "modelUrl": "santa.glb",
       "sceneUrl": "santa.js",
-      "sizeBytes": 3279798,
+      "sizeBytes": 4909176,
       "scaleMode": "relative",
       "minPrintCm": 12,
       "status": "live",
-      "updatedAt": "2026-12-28T17:28:22Z",
+      "updatedAt": "2026-12-28T21:34:57Z",
       "imageUrl": "marcador.png",
       "opening": [
         0.9275,
