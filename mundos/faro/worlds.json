@@ -6,6 +6,7 @@
       "id": "faro-01",
       "targetIndex": 0,
       "title": "El faro",
+      "intro": "Apuntá la cámara a la imagen impresa. Se abre como una puerta, y adentro es la misma hora que afuera: de día hay sol, de noche se prende el faro. Tiene sonido.",
       "targetAspect": 0.8,
       "modelUrl": "faro.glb",
       "sceneUrl": "faro.js",
