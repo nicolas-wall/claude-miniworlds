@@ -10,7 +10,7 @@ PW, PH, EYE = 1.0, 1.25, (0, -2.3, 0.02)
 
 # ───────────────────────────────────────── recorrido (el mismo que linea() en fabrica.js)
 # El galpon y la linea se modelan en su propia escala; HALL los achica y los ubica en el mundo.
-HK = .46; HALL = Matrix.Translation((0, .62 - .15 * HK, -.39 + .62 * HK)) @ Matrix.Scale(HK, 4)
+HK, HX = .33, -.09; HALL = Matrix.Translation((HX, .62 - .15 * HK, -.39 + .62 * HK)) @ Matrix.Scale(HK, 4)
 FL, FRONT, BACK, SIDE, TOP = -.62, .15, 1.90, .98, .80       # piso, frente abierto, pared del fondo, lados, techo
 Z1, Z2, STEP = -.01, -.36, .16                     # altura de las cintas y paso de la linea
 SC, SR = Vector((.30, .85)), .30                   # tobogan en espiral
@@ -70,7 +70,11 @@ def materials():
 
 # ───────────────────────────────────────── piezas chicas
 def T(x=0, y=0, z=0, rx=0, ry=0, rz=0): return Matrix.Translation((x, y, z)) @ Euler((rx, ry, rz)).to_matrix().to_4x4()
+GARL, SPACE = [], [Matrix()]      # recorrido de cada guirnalda, para vestirla con agujas; SPACE: escala en la que se esta modelando
 class P2(Part):
+    def tube(s, m, pts, r, seg=8, r1=None):
+        if m == 'pine': GARL.append(([SPACE[0] @ (s.x @ Vector(q)) for q in pts], r * SPACE[0].to_scale().x)); r *= .62
+        super().tube(m, pts, r, seg, r1)
     def at(s, m): s.x = m; return s
     def bolts(s, pts, r=.0035, m='steel'):
         base = s.x.copy()
@@ -274,10 +278,10 @@ HATM = T(.0165, 0, .0785, 0, -.12); HTOP = .0335      # como va puesto, y a que 
 exec(compile(open(os.path.join(HERE, 'entorno.py'), encoding='utf8').read(), 'entorno.py', 'exec'))
 
 # ───────────────────────────────────────── armado
-materials(); ground_mat(); m = M['hat'] = mat('hat', rough=.6); n = N(m); n.color(n.n('ShaderNodeAttribute', attribute_name='tint').outputs[0]); snow_all(); SH = shell(); p = P2(); structure(p); outside(p); lamps(p); belt_frames(p); molder(p); silo(p); press(p); props(p)
+materials(); ground_mat(); casa_mats(); sprig_mat(); m = M['hat'] = mat('hat', rough=.6); n = N(m); n.color(n.n('ShaderNodeAttribute', attribute_name='tint').outputs[0]); snow_all(); SH = shell(); p = P2(); structure(p); SPACE[0] = HALL; outside(p); SPACE[0] = Matrix(); lamps(p); belt_frames(p); molder(p); silo(p); press(p); props(p)
 p.lathe('dark', [(.075, 0), (.075, .02), (.055, .03), (.050, RZ - .05 - FL), (0, RZ - .05 - FL)], (*ROBOT, FL), 32); p.lathe('orange', [(.0505, 0), (.0535, .002), (.0535, .05), (.0505, .052)], (*ROBOT, FL + .10), 32)
 ST = p.obj('static'); f1 = 1.15 + .01 - .135
-labels = [text('TALLER', (-.555, FRONT - .027, TOP - .076), .118, 'gold', ext=.003), text('DE SANTA', (.565, FRONT - .027, TOP - .076), .118, 'gold', ext=.003), text('MOLDE', (-.53, f1 - .0045, -.115), .030, 'ink'), text('PINTURA', (path(3)[0].x - .045, 1.15 - .0935, .345), .024, 'ink')]
+labels = [text('TALLER DE SANTA', (XA, FRONT - .0835, ZB + .080), .080, 'gold', ext=.003), text('MOLDE', (-.53, f1 - .0045, -.115), .030, 'ink'), text('PINTURA', (path(3)[0].x - .045, 1.15 - .0935, .345), .024, 'ink')]
 bpy.ops.object.select_all(action='DESELECT'); [q.select_set(True) for q in labels]; ST.select_set(True); bpy.context.view_layer.objects.active = ST; bpy.ops.object.join(); BT = belt()
 MV = movers(); DK, HT = duck(), hat()
 REST = {'mold': (-.50, 1.15, Z1 + .105), 'stamp': (path(3)[0].x, 1.15, Z1 + .145), 'gear_a': (-.565, f1 - .024, -.28), 'gear_b': (-.565 + .1255, f1 - .024, -.255), 'wheel': (-.700, 1.03, .06), 'fan': (-SIDE + .034, .72, .42)}
@@ -300,26 +304,36 @@ bpy.context.view_layer.update()
 for o in (SH, ST, BT, *MV.values(), *DEMO): o.matrix_world = HALL @ o.matrix_world
 def join(objs, into):
     bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in (*objs, into)]; bpy.context.view_layer.objects.active = into; bpy.ops.object.join(); return into
-p = P2(); site(p); SI = p.obj('site'); join(giant_duck(), SI)
+p = P2(); site(p); SI = p.obj('site')
 SI.data.transform(Matrix.Scale(1 / HK, 4)); SI.matrix_world = Matrix.Scale(HK, 4)      # asi los ladrillos salen del mismo tamano que los del galpon
-NEAR, FAR = terrain(); SB = slab(); CUT = section(); p = P2(); deco(p); DS = join([text('POLO NORTE', (.272, -.0935 - .0085, RD + .0895), .0185, 'ink')], p.obj('deco_out')); V, VO = vegetation(); TR, TW = truck(); SN, SNA = figure('santa', (.55, .025, .020), (.80, .79, .76), .118, 1.18, True); EL, ELA = figure('elf', (.022, .20, .055), (.62, .030, .022), .088, .92, False)
+NEAR, FAR = terrain(); SB = slab(); CUT = section(); p = P2(); deco(p); DS = join([text('POLO NORTE', (.272, -.0935 - .0085, RD + .0515), .0185, 'ink')], p.obj('deco_out')); DS.data.transform(Matrix.Scale(1 / HK, 4)); DS.matrix_world = Matrix.Scale(HK, 4); V, VO = vegetation(); TR, TW = truck(); SN, SNA = figure('santa', (.55, .025, .020), (.80, .79, .76), .118, 1.18, True); SS, SSA = figure('santa_sentado', (.55, .025, .020), (.80, .79, .76), .118, 1.18, True, True); EL, ELA = figure('elf', (.022, .20, .055), (.62, .030, .022), .088, .92, False)
 def truck_at(x, load):
     m = Matrix.Translation((x, RY, RD)); show(TR, m); [show(TW, m @ Matrix.Translation((wx, k * .046, .0155)) @ Matrix.Rotation(0 if k < 0 else PI, 4, 'Z')) for wx in (-.066, .074) for k in (-1, 1)]
     for i in range(load): q = m @ T(-.0385 + (i % 3 - 1) * .040, (i // 3 - .5) * .044, .040) @ Matrix.Scale(HK, 4); show(DK, q); show(HT, q @ HATM)
-SANTA = (.215, .468, RD, -PI / 2 - .25); ELVES = [(*(HALL @ Vector((.60, .52, FL))), -PI / 2 - .35), (*(HALL @ Vector((-.24, .92, FL))), -PI / 2 + .3), (-.225, .462, RD, -PI / 2 + .15)]      # donde se paran (x, y, z, rumbo)
-def stand(o, a, at, r, f): m = T(at[0], at[1], at[2], 0, 0, r); show(o, m); show(a, m @ T(0, -.0155 * f[0], .0635 * f[1], f[2]))
-truck_at(STOP, 4); stand(SN, SNA, SANTA, SANTA[3], (1.18 * 1.18, 1.18, .5)); [stand(EL, ELA, e, e[3], (.92 * .88, .88, .6 if i == 2 else 2.4)) for i, e in enumerate(ELVES)]
-for o in (DK, HT, TR, TW, SN, SNA, EL, ELA): o.hide_render = True
+SANTA = (.115, .468, RD, -PI / 2 - .25); ELVES = [(*(HALL @ Vector((.60, .52, FL))), -PI / 2 - .35), (*(HALL @ Vector((-.24, .92, FL))), -PI / 2 + .3), (-.275, .462, RD, -PI / 2 + .15), (*(HALL @ Vector((BENCH[0] + .05, BENCH[1] + .20, FL))), -PI / 2)]      # donde se paran (x, y, z, rumbo)
+def stand(o, a, at, r, f): m = T(at[0], at[1], at[2], 0, 0, r); show(o, m); show(a, m @ T(0, *ARM[o.name], f))
+truck_at(STOP, 4); stand(SN, SNA, SANTA, SANTA[3], .45); [stand(EL, ELA, e, e[3], .45 if i == 2 else 2.2) for i, e in enumerate(ELVES)]
+FOLK = DEMO[-10:]; TB = P2(); animal(TB, True); RF = TB.obj('reno'); TB = P2(); animal(TB, True, False, True); RR = TB.obj('rodolfo'); TB = P2(); animal(TB, True, True); RQ = TB.obj('reno_quieto'); SL = sleigh(); CB, CR = carousel(); [setattr(o, 'location', (CAR[0], CAR[1], RD + .002)) for o in (CB, CR)]
+# el trineo: de dia vuela; al atardecer esta estacionado y los renos en el establo
+n0 = len(DEMO); flight = lambda x: .540 + .10 * smooth(-.10, .55, x) + .12 * max(0, x) ** 1.5; tilt = lambda x: -math.atan((flight(x + .02) - flight(x - .02)) / .04); at = lambda x, y, k: T(x, y, flight(x), 0, tilt(x)) @ Matrix.Scale(k, 4)
+SM = at(.0, .74, .155); show(SL, SM); show(SS, SM @ T(.04, 0, .235, 0, 0, -.55) @ Matrix.Scale(4.7, 4)); show(SSA, SM @ T(.04, 0, .235, 0, 0, -.55) @ Matrix.Scale(4.7, 4) @ T(0, *ARM['santa'], .35)); TB = P2(); TB.tint = (.85, .50, .08)
+for i in range(3): [show(RR if i == 2 and s < 0 else RF, at(.140 + i * .108 + (s > 0) * .030, .74 + s * .034, .092)) for s in (1, -1)]
+for s in (-1, 1): TB.tube('veg', [SM @ Vector((.5, s * .12, .5))] + [at(.135 + i * .105, .74 + s * .012, .088) @ Vector((.1, 0, .66)) for i in range(3)], .0011, 5)
+DEMO.append(TB.obj('riendas')); FLY = DEMO[n0:]; n0 = len(DEMO); show(SL, T(.085, -.125, RD + .004, 0, 0, .35) @ Matrix.Scale(.135, 4)); [show(RQ, m) for m in HERD]; HOME = DEMO[n0:]; PUFF = smoke_puffs(*CHIM[0])
+def vis(st):
+    for g, on in ((FOLK[2:], st != 'noche'), (FOLK[:2], st == 'tarde'), (FLY, st == 'dia'), (HOME, st != 'dia'), ([PUFF], st == 'tarde')):
+        for o in g: o.hide_render = not on
+for o in (DK, HT, TR, TW, SN, SNA, SS, SSA, EL, ELA, RF, RR, RQ, SL): o.hide_render = True
 
 # ───────────────────────────────────────── luz
 w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; nt = w.node_tree; ENV = nt.nodes.new('ShaderNodeTexEnvironment'); BG = nt.nodes['Background']      # el mismo cielo que el faro
 mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Rotation'].default_value = (0, 0, -PI / 2); tc = nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs['Generated'], mp.inputs[0]); nt.links.new(mp.outputs[0], ENV.inputs[0]); nt.links.new(ENV.outputs[0], BG.inputs[0])
 SUN = bpy.data.lights.new('sun', 'SUN'); SUN.angle = math.radians(1.2); SUNO = bpy.data.objects.new('sun', SUN); sc.collection.objects.link(SUNO)
 def bulb(at, e, r): l = bpy.data.lights.new('bulb', 'POINT'); l.color = (1, .70, .38); l.shadow_soft_size = r; o = bpy.data.objects.new('bulb', l); o.location = at; sc.collection.objects.link(o); return l, e
-BULBS = [bulb(HALL @ Vector((x, y, z - .024)), .30, .010) for x, y, z in LAMPS] + [bulb((x + d * .042, y - .012, RD + .188), .030, .006) for x, y, d in POSTS] + [bulb((XT[0] - .05, XT[1] - .13, RD + .16), .030, .03)]
+BULBS = [bulb(HALL @ Vector((x, y, z - .024)), .30, .010) for x, y, z in LAMPS] + [bulb((x + d * .042, y - .012, RD + .188), .030, .006) for x, y, d in POSTS] + [bulb((XT[0] - .05, XT[1] - .13, RD + .16), .030, .03), bulb((CAR[0], CAR[1] - .06, RD + .17), .035, .02), bulb((EST[0], EST[1] - .03, EST[2] + .10), .030, .01)]
 fl = bpy.data.lights.new('roof', 'AREA'); fl.shape = 'RECTANGLE'; fl.size, fl.size_y = 1.8 * HK, 1.4 * HK; fo = bpy.data.objects.new('roof', fl); fo.location = HALL @ Vector((0, 1.0, TOP - .08)); sc.collection.objects.link(fo); fo.visible_camera = fo.visible_glossy = False      # claridad que baja por los dientes de sierra
 LUZ = {  # hacia el sol o la luna, energia, color | cielo | claridad del techo, color | lamparas | ventanitas
-    'dia': ((-.62, -.55, .56), 2.7, (1, .93, .84), .80, 3.9, (.94, .96, 1), 2.0, .5), 'tarde': ((-.80, -.40, .20), 2.9, (1, .56, .32), .85, .90, (1, .74, .52), 4.4, 1.8), 'noche': ((-.45, -.45, .70), .11, (.62, .78, 1), .70, .030, (.5, .65, 1), 0, 0)}
+    'dia': ((-.62, -.55, .56), 2.7, (1, .93, .84), .80, 3.9, (.94, .96, 1), 2.0, .5), 'tarde': ((-.80, -.40, .20), 1.3, (1, .50, .30), .42, .35, (1, .74, .52), 13., 5.), 'noche': ((-.45, -.45, .70), .11, (.62, .78, 1), .70, .030, (.5, .65, 1), 0, 0)}
 def light(st):
     d, e, c, env_, roof, rc, on, glow = LUZ[st]; SUNO.rotation_euler = Vector(d).to_track_quat('Z', 'Y').to_euler(); SUN.energy = e; SUN.color = c; BG.inputs[1].default_value = env_; ENV.image = bpy.data.images.load(os.path.join(WORK, f'env_{st}.exr'), check_existing=True); fl.energy = roof; fl.color = rc
     for l, k in BULBS: l.energy = k * on
