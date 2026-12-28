@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>MiniWorlds</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #0B0E14; --ink-2: #151A24; --signal: #FFB020; --ok: #4ADE80; --line: #2A3341; --text: #E8EDF4; --muted: #8E9BAE; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--ink); color: var(--text); font-family: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace; overscroll-behavior: none; overflow: hidden; }
+  #stage { position: fixed; inset: 0; overflow: hidden; }
+  .screen { position: fixed; inset: 0; background: var(--ink); display: flex; flex-direction: column; justify-content: center; padding: 32px 26px calc(32px + env(safe-area-inset-bottom, 0px)); gap: 18px; z-index: 10; }
+  [hidden] { display: none !important; }
+  .eyebrow { color: var(--signal); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; }
+  h1 { font-size: 28px; font-weight: 600; line-height: 1.15; }
+  p { color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 44ch; }
+  button { font: inherit; font-size: 14px; font-weight: 600; background: var(--signal); color: var(--ink); border: 0; padding: 16px; cursor: pointer; width: 100%; max-width: 420px; }
+  button:disabled { opacity: .5; }
+  #pill { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: rgba(11,14,20,.78); padding: 9px 14px; font-size: 12px; white-space: nowrap; z-index: 5; transition: opacity .4s; }
+  #pill.found { opacity: 0; }
+  #fps { position: fixed; right: 10px; top: calc(12px + env(safe-area-inset-top, 0px)); font-size: 10px; color: var(--muted); z-index: 5; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+  #clock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: rgba(11,14,20,.78); }
+  #clock output { font-size: 15px; font-variant-numeric: tabular-nums; min-width: 5ch; }
+  #clock input { width: 100%; height: 32px; accent-color: var(--signal); }
+  #clock button { width: auto; padding: 10px 12px; font-size: 12px; background: var(--ink-2); color: var(--text); border: 1px solid var(--line); }
+  #clock button[aria-pressed=true] { border-color: var(--signal); color: var(--signal); }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+  "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="pill" hidden>Buscando la imagen…</div>
+<div id="fps" hidden></div>
+<div id="clock" hidden>
+  <output id="hour" for="slider">--:--</output>
+  <input id="slider" type="range" min="0" max="1439" step="5" aria-label="Hora del día">
+  <button id="btn-now" aria-pressed="true">Ahora</button>
+</div>
+
+<section class="screen" id="scr-inapp" hidden>
+  <span class="eyebrow">Cámara no disponible</span>
+  <h1>Abrí esta página en el navegador del teléfono</h1>
+  <p>La app desde la que entraste no deja usar la cámara. Tocá los tres puntos y elegí <strong style="color:var(--text)">Abrir en el navegador</strong>.</p>
+</section>
+<section class="screen" id="scr-tls" hidden>
+  <span class="eyebrow">Conexión insegura</span>
+  <h1>La cámara necesita HTTPS</h1>
+  <p>Abrí la página con https:// o desde localhost.</p>
+</section>
+<section class="screen" id="scr-start">
+  <span class="eyebrow">MiniWorlds</span>
+  <h1 id="title">Cargando…</h1>
+  <p>Apuntá la cámara a la imagen impresa. El mundo aparece adentro y sigue la luz de la hora que es: de día hay sol, de noche se prende el faro.</p>
+  <p id="weight"></p>
+  <button id="btn-start" disabled>Activar cámara</button>
+</section>
+<section class="screen" id="scr-error" hidden>
+  <span class="eyebrow">Error</span>
+  <h1 id="err-title"></h1>
+  <p id="err-body"></p>
+  <button id="btn-retry">Reintentar</button>
+</section>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { sunAltitude } from './js/sol.js';
+
+const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
+const show = id => ['scr-inapp', 'scr-tls', 'scr-start', 'scr-error'].forEach(s => $(s).hidden = s !== id);
+const fail = (t, b) => { $('err-title').textContent = t; $('err-body').textContent = b; show('scr-error'); };
+$('btn-retry').onclick = () => location.reload();
+
+/* ---------- Datos: que mundos hay ---------- */
+const pack = /^[a-z0-9-]+$/.test(Q.get('c') || '') ? Q.get('c') : 'faro', base = new URL(`./mundos/${pack}/`, location.href);
+const VIEW = Q.has('ver');                       // ?ver = visor sin camara, para mirar el mundo en la compu
+let cfg;
+try { const r = await fetch(new URL('worlds.json', base), { cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status); cfg = await r.json(); }
+catch (e) { fail('No se encontró el mundo', `No pude leer la lista de mundos de "${pack}" (${e.message}).`); throw e; }
+const live = cfg.worlds.filter(w => w.status === 'live'), asset = (w, u) => { const x = new URL(u, base); x.searchParams.set('v', w.updatedAt); return x.href; };
+$('title').textContent = document.title = live[0].title;
+$('weight').textContent = `Descarga hasta ${(live.reduce((s, w) => s + w.sizeBytes, 0) / 1e6).toFixed(1).replace('.', ',')} MB cuando encuentra la imagen.`;
+
+/* ---------- Carga diferida de un mundo ---------- */
+const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+async function loadWorld(w, onProgress) {
+  const { create } = await import(asset(w, w.sceneUrl)), texL = new THREE.TextureLoader();
+  const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(asset(w, w.modelUrl), e => e.total && onProgress?.(e.loaded / e.total));
+  const world = await create({ gltf, texture: u => texL.loadAsync(asset(w, u)) });
+  await world.setSun(sunAltitude(now())); return world;
+}
+
+/* ---------- Hora ---------- */
+let forced = Q.has('hora') ? Math.round(parseFloat(Q.get('hora')) * 60) : null; const worlds = [];
+const now = () => { const d = new Date(); if (forced !== null) d.setHours(0, forced, 0, 0); return d; };
+function applyTime() {
+  const d = now(), m = d.getHours() * 60 + d.getMinutes(); $('hour').textContent = d.toTimeString().slice(0, 5); if (document.activeElement !== $('slider') || forced === null) $('slider').value = m;
+  $('btn-now').setAttribute('aria-pressed', forced === null); const alt = sunAltitude(d); for (const w of worlds) w.setSun(alt).catch(e => console.error('luz', e));
+}
+$('slider').oninput = () => { forced = +$('slider').value; applyTime(); };
+$('btn-now').onclick = () => { forced = null; $('slider').blur(); applyTime(); };
+setInterval(() => forced === null && applyTime(), 30000);
+
+/* ---------- Cuadro ---------- */
+const eye = new THREE.Vector3(), inv = new THREE.Matrix4(); let frames = 0, mark = 0, slow = 0, lite = false;
+function tick(renderer, scene, camera) {
+  const ms = performance.now(); frames++;
+  if (ms - mark > 1000) {
+    const f = frames * 1000 / (ms - mark); if (mark) { $('fps').textContent = Math.round(f) + ' fps' + (lite ? ' ·' : ''); window.__fps = f; }
+    // si el telefono no llega, se apaga el reflejo, que es lo mas caro
+    if (mark && worlds.some(w => w.root.parent?.visible)) { slow = f < 22 ? slow + 1 : 0; if (slow > 3 && !lite) { lite = true; worlds.forEach(w => w.lite(true)); } }
+    mark = ms; frames = 0;
+  }
+  for (const w of worlds) if (w.root.parent?.visible) { w.root.updateWorldMatrix(true, false); eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv.copy(w.root.matrixWorld).invert()); w.update(ms / 1000, eye); }
+  renderer.render(scene, camera);
+}
+
+/* ---------- Visor sin camara ---------- */
+async function viewer() {
+  show(null); $('clock').hidden = $('fps').hidden = false; applyTime();
+  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); $('stage').append(renderer.domElement);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, .05, 100), holder = new THREE.Group(); scene.background = new THREE.Color(0xcfcac0); scene.add(holder);
+  const paper = new THREE.Mesh(new THREE.PlaneGeometry(1, 1 / live[0].targetAspect), new THREE.MeshBasicMaterial({ map: await new THREE.TextureLoader().loadAsync(new URL('marcador.png', base).href) })); paper.material.map.colorSpace = THREE.SRGBColorSpace; paper.renderOrder = -1; paper.material.depthWrite = false; holder.add(paper);
+  let tx = parseFloat(Q.get('x') || 0), ty = parseFloat(Q.get('y') || 0), x = tx, y = ty; const dist = parseFloat(Q.get('d') || 0);
+  addEventListener('pointermove', e => { if (e.target.closest('#clock') || Q.has('x')) return; tx = (e.clientX / innerWidth - .5) * 1.9; ty = -(e.clientY / innerHeight - .5) * 1.1; });
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
+  worlds.push(await loadWorld(live[0])); holder.add(worlds[0].root); applyTime(); window.__ready = true;
+  renderer.setAnimationLoop(() => { x += (tx - x) * .08; y += (ty - y) * .08; const r = dist || Math.max(2.05, 1.62 / cam.aspect); cam.position.set(Math.sin(x) * r, Math.sin(y) * r, Math.cos(x) * Math.cos(y) * r); cam.lookAt(0, 0, 0); tick(renderer, scene, cam); });
+}
+
+/* ---------- AR ---------- */
+async function startAR() {
+  const btn = $('btn-start'); btn.disabled = true; btn.textContent = 'Iniciando…';
+  const { MindARThree } = await import('mindar-image-three');
+  // filtro medido con video simulado: con .0001/.001 el mundo se atrasa 8-17% del ancho; con .01/30, menos de 1%. ?cf= y ?beta= para ajustar en el telefono
+  const ar = new MindARThree({ container: $('stage'), imageTargetSrc: new URL(cfg.bundleUrl, base).href, uiScanning: 'no', uiLoading: 'no', uiError: 'no', filterMinCF: +(Q.get('cf') || .01), filterBeta: +(Q.get('beta') || 30) }), { renderer, scene, camera } = ar;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0, 0);
+  const pill = (t, found) => { $('pill').textContent = t; $('pill').classList.toggle('found', found); };
+  for (const w of live) {
+    const anchor = ar.addAnchor(w.targetIndex); let job = null, seen = false;
+    anchor.onTargetFound = () => {
+      seen = true; window.__found = (window.__found || 0) + 1;
+      // el modelo se baja recien cuando aparece la imagen
+      job ??= loadWorld(w, p => seen && pill(`Abriendo el mundo… ${Math.round(p * 100)}%`, false)).then(x => { worlds.push(x); anchor.group.add(x.root); applyTime(); job.done = true; window.__ready = true; pill('', seen); if (!seen) pill('Buscando la imagen…', false); })
+        .catch(e => { console.error(e); job = null; pill('No se pudo bajar el mundo. Volvé a apuntar a la imagen.', false); });
+      pill(job.done ? '' : 'Abriendo el mundo…', !!job.done);
+    };
+    anchor.onTargetLost = () => { seen = false; window.__lost = (window.__lost || 0) + 1; pill('Buscando la imagen…', false); };
+  }
+  try { await ar.start(); }
+  catch (e) {
+    const M = { NotAllowedError: ['Falta el permiso de cámara', 'Habilitá la cámara para este sitio en los ajustes del navegador y volvé a intentar.'], NotFoundError: ['No encontré una cámara', 'Este dispositivo no tiene una cámara que se pueda usar.'], NotReadableError: ['La cámara está ocupada', 'Otra app la está usando. Cerrala y volvé a intentar.'] };
+    return fail(...(M[e?.name] || ['No se pudo iniciar la cámara', e?.message || 'El navegador no dio acceso a la cámara. Revisá el permiso y volvé a intentar.']));
+  }
+  show(null); $('pill').hidden = $('clock').hidden = $('fps').hidden = false; applyTime(); window.__ar = ar;
+  renderer.setAnimationLoop(() => tick(renderer, scene, camera));
+}
+
+if (VIEW) viewer().catch(e => { console.error(e); fail('No se pudo abrir el mundo', e.message); });
+else if (/FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger|TikTok|musical_ly|Bytedance/i.test(navigator.userAgent)) show('scr-inapp');
+else if (!window.isSecureContext) show('scr-tls');
+else { $('btn-start').disabled = false; $('btn-start').onclick = () => startAR().catch(e => { console.error(e); fail('No se pudo iniciar', e.message); }); }
+</script>
+</body>
+</html>
