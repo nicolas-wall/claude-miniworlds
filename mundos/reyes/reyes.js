@@ -268,18 +268,24 @@ export async function create({ gltf, model, sound }) {
   const ember = (id, r, g, b) => id === 11 ? [r * .42, g * .46, b * .60] : g > r * 1.15 && g > b ? [g * 1.62, g * .86, g * .30] : null;
   const late = new THREE.Group(), lateWalk = { phase: F(), phase0: F(1.3), go: F(1) }, lateSeat = new THREE.Group(), lateHead = new THREE.Group(), lateGlow = F(); lateHead.rotation.order = 'ZYX'; land.add(late); late.add(lateSeat); lateSeat.add(lateHead); lateHead.position.set(.020, .575, 0);
   await rest(); put(recolor('camello', (id, r, g, b) => id === 7 ? [r * .80, g * .70, b * .62] : null), make({ walk: lateWalk }), 6, late); put(geo.camello, shadow({ ...lateWalk, shade: F(.16) }), 5, late); put(recolor('gaspar_monta', ember), plain, 6, lateSeat); put(recolor('gaspar_cabeza', ember), plain, 6, lateHead);
-  const lateLamp = board(.30, .30, 13, 'uniform float glim, time; varying vec2 v; void main() { float d = length(v) * 6.7; float a = (exp(-d * d * 70.0) + 0.40 * exp(-d * 5.0) * smoothstep(1.0, 0.5, d)) * glim * (0.9 + 0.1 * sin(time * 8.3)); gl_FragColor = vec4(vec3(1.0, 0.62, 0.26) * a, 1.0); }', { glim: lateGlow });
-  const edge = v => .175 * (3.26 + v);      // hasta donde se ve de frente, a esa distancia
+  const lateLamp = board(.24, .24, 13, 'uniform float glim, time; varying vec2 v; void main() { float d = length(v) * 8.3; float a = (exp(-d * d * 70.0) + 0.40 * exp(-d * 5.0) * smoothstep(1.0, 0.5, d)) * glim * (0.9 + 0.1 * sin(time * 8.3)); gl_FragColor = vec4(vec3(1.0, 0.62, 0.26) * a, 1.0); }', { glim: lateGlow });
+  const TURNS = 48; let lateFrom = null, lateV = 0, lateAt = -9; const edge = v => .175 * (3.26 + v);      // hasta donde se ve de frente, a esa distancia
   function follow(s, u) {
-    let x, v, dist; const look = .35 * Math.sin(s * .45);
-    if (day === 0) {      // llega ultimo: sale de Belen, a lo lejos, hacia el establo, que lo tapa
-      dist = s * SPEED * .7; x = mod(dist + .35, 1.95) - 1.75; late.position.set(x, 0, -6.4); late.position.y = lateGround(x, -6.4); late.rotation.set(0, 0, 0);
-    } else {
-      if (resting()) { v = moment === 'parada' ? 6.0 : moment === 'campamento14' ? 5.0 : 5.6; const X = edge(v) + .25; dist = s * SPEED * .8; x = mod(dist + .55, 2 * X + .3) - X; }      // mientras descansan los pasa de largo sin darse cuenta
-      else { v = lerp(5.2, 6.8, (day - 1) / 8); x = -edge(v) + .40 + .80 * Math.sin(s * .06 + .9); dist = s * SPEED + x; }
-      late.position.set(x, height(x + u, v), -v); late.rotation.set(0, 0, Math.atan2(height(x + u + .1, v) - height(x + u - .1, v), .2) * .7);
+    let x, v, dist, go = 1, look = .35 * Math.sin(s * .45);
+    if (day === 0) {      // llega ultimo: sale de Belen, se acerca, frena un momento y sigue hasta quedar detras del establo. Al rato, de nuevo
+      lateFrom ??= s; const c = mod(s - lateFrom, 80), a = clamp(c / 34), b = clamp((c - 43) / 20), z = b ? lerp(-4.6, -3.0, b) : lerp(-6.9, -4.6, a); x = b ? lerp(-1.16, -.22, b) : -1.18 + .02 * a;
+      go = b ? smooth(43, 44, c) : smooth(34, 33, c); dist = 2.3 * a + 1.86 * b; late.visible = b < 1; late.position.set(x, lateGround(x, z), z); late.rotation.set(0, lerp(-1.45, -.95, smooth(26, 34, c)), 0); look *= .4 + .6 * go;
+    } else {      // cada tanto asoma por el filo de la duna mas lejana y vuelve a bajar del otro lado, cada vez en otro lugar
+      lateFrom = null; const n = Math.floor(s / TURNS), c = s - n * TURNS, r = mod(Math.sin(n * 12.9 + day * 7.7 + 2) * 437.5, 1), out = smooth(9, 12, c) * smooth(24, 21, c), wide = edge(7);
+      late.visible = out > 0; dist = s * SPEED * .8; x = -wide + .22 + (c - 9) * (resting() ? .08 : .045) + r * (resting() ? 1.6 : .75) * wide * .7;
+      if (out) {
+        let best = -9; const far = lerp(6.6, 8.2, (day - 1) / 8); for (let q = 5; q <= far; q += .1) { const h = (height(x + u, q) + GROUND) / (q + 3.26); if (h > best) { best = h; v = q; } }
+        v += .06; if (s > lateAt && s - lateAt < 1) v = lateV + (v - lateV) * Math.min(1, (s - lateAt) * .8); lateV = v; lateAt = s;
+        late.position.set(x, height(x + u, v) - .36 * (1 - out), -v); late.rotation.set(0, 0, Math.atan2(height(x + u + .1, v) - height(x + u - .1, v), .2) * .7 + .10 * (1 - out) * (c < 16 ? 1 : -1));
+      }
     }
-    const f = lateWalk.phase.value = dist / SPEED * STEP / .8; lateSeat.position.set(-.085 + .012 * Math.sin(f * 2 + .5), 1.330 + .014 * Math.sin(f * 2), .034 * Math.sin(f)); lateSeat.rotation.set(-.045 * Math.sin(f), 0, .035 * Math.sin(f * 2 + .9)); lateHead.rotation.set(0, -.45 + look, 0);
+    lateLamp.visible = late.visible;
+    const f = lateWalk.phase.value = dist / SPEED * STEP / .66; lateWalk.go.value = go; lateSeat.position.set(-.085 + .012 * Math.sin(f * 2 + .5) * go, 1.330 + .014 * Math.sin(f * 2) * go, .034 * Math.sin(f) * go); lateSeat.rotation.set(-.045 * Math.sin(f) * go, 0, .035 * Math.sin(f * 2 + .9) * go); lateHead.rotation.set(0, -.45 + look, 0);
     lateGlow.value = U.night.value * (day ? .75 : .35); wp.set(.42, .66, .24).applyEuler(late.rotation).multiplyScalar(late.scale.x).add(late.position); lateLamp.position.copy(day ? wp.applyAxisAngle(up, TURN).add(land.position) : wp);
   }
   const lateGround = (x, z) => { wp.set(x, 0, z).sub(land.position).applyAxisAngle(up, -TURN); return GROUND + height(wp.x + 3.2, -wp.z); };
@@ -353,7 +359,7 @@ export async function create({ gltf, model, sound }) {
   let day = -1, scene = '', moment = '', asked = 0; const starAt = new THREE.Vector3(), col = (u, k, w) => u.value.setRGB(...[0, 1, 2].map(i => LOOK[k][0][i] * w[0] + LOOK[k][1][i] * w[1] + LOOK[k][2][i] * w[2]), THREE.LinearSRGBColorSpace);
   function setDay(d) {
     const left = daysLeft(d), n = Math.min(9, Math.ceil(left)), k = 1 - Math.min(left, 9) / 9, home = n === 0, st = stage(d), now = st === 'campamento' ? st + TOLD.filter(t => d.getHours() >= t[0]).pop()[0] : st;
-    if (n + now !== scene) { scene = n + now; moment = now; day = n; const D = DAYS[n], still_ = resting(); camp.visible = still_; for (const o of tents) o.g.visible = o.on.includes(now) && !(o.dry && D.agua); flames.visible = still_; zeds.forEach(z => { z.visible = false; }); U.amp.value = D.amp; U.green.value = D.verde; U.pool.value.set(1.0, 1.05, D.agua ? 1 : 0); U.wide.value = home ? 1.7 : still_ ? 1.15 : .30; U.rise.value = home ? .50 : .62; U.tracks.value = home || still_ ? 0 : 1; scatter(n); caravan.visible = !home && !still_; (home ? crib : land).add(late); late.scale.setScalar(S * .8); crib.visible = beam.visible = home; pond.visible = !!D.agua; for (const q of Object.values(herd)) for (const o of q) o.visible = !home; }
+    if (n + now !== scene) { scene = n + now; moment = now; day = n; const D = DAYS[n], still_ = resting(); camp.visible = still_; for (const o of tents) o.g.visible = o.on.includes(now) && !(o.dry && D.agua); flames.visible = still_; zeds.forEach(z => { z.visible = false; }); U.amp.value = D.amp; U.green.value = D.verde; U.pool.value.set(1.0, 1.05, D.agua ? 1 : 0); U.wide.value = home ? 1.7 : still_ ? 1.15 : .30; U.rise.value = home ? .50 : .62; U.tracks.value = home || still_ ? 0 : 1; scatter(n); caravan.visible = !home && !still_; (home ? crib : land).add(late); late.scale.setScalar(S * .66); crib.visible = beam.visible = home; pond.visible = !!D.agua; for (const q of Object.values(herd)) for (const o of q) o.visible = !home; }
     // la estrella y Belen crecen a medida que se acercan
     if (home) { starAt.set(SX, 1.0, SZ - .75); star.scale.setScalar(.30); beam.position.set(SX, .30, SZ - .30); beam.scale.set(1.05, 1.36, 1); belen.position.set(-1.15, GROUND + .42, -7.2); belen.scale.setScalar(.34); }
     else { starAt.set(1.25, lerp(2.05, 2.25, k), -9.5); star.scale.setScalar(lerp(.78, 1.35, k)); belen.scale.setScalar(.075 + .37 * Math.pow(k, 1.7)); belen.position.set(lerp(1.10, .62, k), GROUND + lerp(.60, .52, k), lerp(-8.6, -6.6, k)); }

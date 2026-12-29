@@ -60,11 +60,11 @@
       "targetAspect": 0.8,
       "modelUrl": "camino.glb",
       "sceneUrl": "reyes.js",
-      "sizeBytes": 4993123,
+      "sizeBytes": 4994086,
       "scaleMode": "relative",
       "minPrintCm": 12,
       "status": "live",
-      "updatedAt": "2026-12-29T15:30:00Z",
+      "updatedAt": "2026-12-29T16:30:00Z",
       "imageUrl": "marcador.png",
       "opening": [
         0.9275,
