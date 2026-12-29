@@ -263,6 +263,27 @@ export async function create({ gltf, model, sound }) {
   // riendas y farol
   const tin = new THREE.CylinderGeometry(.030, .036, .075, 8), tc = new Float32Array(tin.attributes.position.count * 3).map((_, i) => [.75, .55, .22][i % 3]); tin.setAttribute('color', new THREE.BufferAttribute(tc, 3)); const lantern = put(tin, gold, 6, rider[0].g);
 
+  // ───────── Artaban, el cuarto rey: salio tarde y los sigue de lejos sin que lo vean. Usa el camello y el jinete de los otros con otros colores
+  const recolor = (name, f) => { const a = geo[name], g = new THREE.BufferGeometry(), c = a.attributes.color.clone(), m = a.attributes.mt; for (const [k, v] of Object.entries(a.attributes)) g.setAttribute(k, v); g.setAttribute('color', c); g.setIndex(a.index); for (let j = 0; j < c.count; j++) { const q = f(Math.round(m.getX(j) * 16), c.getX(j), c.getY(j), c.getZ(j)); if (q) c.setXYZ(j, ...q.map(v => Math.min(1, v))); } return g; };
+  const ember = (id, r, g, b) => id === 11 ? [r * .42, g * .46, b * .60] : g > r * 1.15 && g > b ? [g * 1.62, g * .86, g * .30] : null;
+  const late = new THREE.Group(), lateWalk = { phase: F(), phase0: F(1.3), go: F(1) }, lateSeat = new THREE.Group(), lateHead = new THREE.Group(), lateGlow = F(); lateHead.rotation.order = 'ZYX'; land.add(late); late.add(lateSeat); lateSeat.add(lateHead); lateHead.position.set(.020, .575, 0);
+  await rest(); put(recolor('camello', (id, r, g, b) => id === 7 ? [r * .80, g * .70, b * .62] : null), make({ walk: lateWalk }), 6, late); put(geo.camello, shadow({ ...lateWalk, shade: F(.16) }), 5, late); put(recolor('gaspar_monta', ember), plain, 6, lateSeat); put(recolor('gaspar_cabeza', ember), plain, 6, lateHead);
+  const lateLamp = board(.30, .30, 13, 'uniform float glim, time; varying vec2 v; void main() { float d = length(v) * 6.7; float a = (exp(-d * d * 70.0) + 0.40 * exp(-d * 5.0) * smoothstep(1.0, 0.5, d)) * glim * (0.9 + 0.1 * sin(time * 8.3)); gl_FragColor = vec4(vec3(1.0, 0.62, 0.26) * a, 1.0); }', { glim: lateGlow });
+  const edge = v => .175 * (3.26 + v);      // hasta donde se ve de frente, a esa distancia
+  function follow(s, u) {
+    let x, v, dist; const look = .35 * Math.sin(s * .45);
+    if (day === 0) {      // llega ultimo: sale de Belen, a lo lejos, hacia el establo, que lo tapa
+      dist = s * SPEED * .7; x = mod(dist + .35, 1.95) - 1.75; late.position.set(x, 0, -6.4); late.position.y = lateGround(x, -6.4); late.rotation.set(0, 0, 0);
+    } else {
+      if (resting()) { v = moment === 'parada' ? 6.0 : moment === 'campamento14' ? 5.0 : 5.6; const X = edge(v) + .25; dist = s * SPEED * .8; x = mod(dist + .55, 2 * X + .3) - X; }      // mientras descansan los pasa de largo sin darse cuenta
+      else { v = lerp(5.2, 6.8, (day - 1) / 8); x = -edge(v) + .40 + .80 * Math.sin(s * .06 + .9); dist = s * SPEED + x; }
+      late.position.set(x, height(x + u, v), -v); late.rotation.set(0, 0, Math.atan2(height(x + u + .1, v) - height(x + u - .1, v), .2) * .7);
+    }
+    const f = lateWalk.phase.value = dist / SPEED * STEP / .8; lateSeat.position.set(-.085 + .012 * Math.sin(f * 2 + .5), 1.330 + .014 * Math.sin(f * 2), .034 * Math.sin(f)); lateSeat.rotation.set(-.045 * Math.sin(f), 0, .035 * Math.sin(f * 2 + .9)); lateHead.rotation.set(0, -.45 + look, 0);
+    lateGlow.value = U.night.value * (day ? .75 : .35); wp.set(.42, .66, .24).applyEuler(late.rotation).multiplyScalar(late.scale.x).add(late.position); lateLamp.position.copy(day ? wp.applyAxisAngle(up, TURN).add(land.position) : wp);
+  }
+  const lateGround = (x, z) => { wp.set(x, 0, z).sub(land.position).applyAxisAngle(up, -TURN); return GROUND + height(wp.x + 3.2, -wp.z); };
+
   // ───────── cosas del camino
   const KINDS = { palmera: [['palmera0', 'palmera1'], leafy], roca: [['roca0', 'roca1', 'roca2'], plain], mata: [['mata'], grassy], oveja: [['oveja'], plain], pastor: [['pastor'], plain] }, items = [], herd = {};
   for (const [k, [names, m]] of Object.entries(KINDS)) for (const n of names) { const mk = (mat, o) => { const q = new THREE.InstancedMesh(geo[n], mat, 24); q.frustumCulled = false; q.renderOrder = o; q.count = 0; land.add(q); return q; }; herd[n] = [mk(m, 6), mk(still, 5)]; }
@@ -332,7 +353,7 @@ export async function create({ gltf, model, sound }) {
   let day = -1, scene = '', moment = '', asked = 0; const starAt = new THREE.Vector3(), col = (u, k, w) => u.value.setRGB(...[0, 1, 2].map(i => LOOK[k][0][i] * w[0] + LOOK[k][1][i] * w[1] + LOOK[k][2][i] * w[2]), THREE.LinearSRGBColorSpace);
   function setDay(d) {
     const left = daysLeft(d), n = Math.min(9, Math.ceil(left)), k = 1 - Math.min(left, 9) / 9, home = n === 0, st = stage(d), now = st === 'campamento' ? st + TOLD.filter(t => d.getHours() >= t[0]).pop()[0] : st;
-    if (n + now !== scene) { scene = n + now; moment = now; day = n; const D = DAYS[n], still_ = resting(); camp.visible = still_; for (const o of tents) o.g.visible = o.on.includes(now) && !(o.dry && D.agua); flames.visible = still_; zeds.forEach(z => { z.visible = false; }); U.amp.value = D.amp; U.green.value = D.verde; U.pool.value.set(1.0, 1.05, D.agua ? 1 : 0); U.wide.value = home ? 1.7 : still_ ? 1.15 : .30; U.rise.value = home ? .50 : .62; U.tracks.value = home || still_ ? 0 : 1; scatter(n); caravan.visible = !home && !still_; crib.visible = beam.visible = home; pond.visible = !!D.agua; for (const q of Object.values(herd)) for (const o of q) o.visible = !home; }
+    if (n + now !== scene) { scene = n + now; moment = now; day = n; const D = DAYS[n], still_ = resting(); camp.visible = still_; for (const o of tents) o.g.visible = o.on.includes(now) && !(o.dry && D.agua); flames.visible = still_; zeds.forEach(z => { z.visible = false; }); U.amp.value = D.amp; U.green.value = D.verde; U.pool.value.set(1.0, 1.05, D.agua ? 1 : 0); U.wide.value = home ? 1.7 : still_ ? 1.15 : .30; U.rise.value = home ? .50 : .62; U.tracks.value = home || still_ ? 0 : 1; scatter(n); caravan.visible = !home && !still_; (home ? crib : land).add(late); late.scale.setScalar(S * .8); crib.visible = beam.visible = home; pond.visible = !!D.agua; for (const q of Object.values(herd)) for (const o of q) o.visible = !home; }
     // la estrella y Belen crecen a medida que se acercan
     if (home) { starAt.set(SX, 1.0, SZ - .75); star.scale.setScalar(.30); beam.position.set(SX, .30, SZ - .30); beam.scale.set(1.05, 1.36, 1); belen.position.set(-1.15, GROUND + .42, -7.2); belen.scale.setScalar(.34); }
     else { starAt.set(1.25, lerp(2.05, 2.25, k), -9.5); star.scale.setScalar(lerp(.78, 1.35, k)); belen.scale.setScalar(.075 + .37 * Math.pow(k, 1.7)); belen.position.set(lerp(1.10, .62, k), GROUND + lerp(.60, .52, k), lerp(-8.6, -6.6, k)); }
@@ -362,12 +383,12 @@ export async function create({ gltf, model, sound }) {
   function update(t, eye, door = 1) {
     t0 ??= t; const s = t - t0; U.time.value = t; if (bits && door > .3) noises(t); const flick = 1 + .08 * Math.sin(t * 9.1) + .05 * Math.sin(t * 15.7); land.updateMatrix();
     if (day === 0) {
-      U.scroll.value = 3.2; const y = (x, z) => { wp.set(x, 0, z).sub(land.position).applyAxisAngle(up, -TURN); return GROUND + height(wp.x + 3.2, -wp.z); };
+      U.scroll.value = 3.2; follow(s, 3.2); const y = (x, z) => { wp.set(x, 0, z).sub(land.position).applyAxisAngle(up, -TURN); return GROUND + height(wp.x + 3.2, -wp.z); };
       for (const { n, g, i, head } of cast) { if (head) head.rotation.y = (n[0] === 'b' ? .5 : -.5) + .10 * Math.sin(t * .5 + i); g.position.y = y(g.position.x, g.position.z); if (n.includes('_adora') || n === 'maria' || n === 'jose') g.rotation.z = .018 * Math.sin(t * .9 + i); if (n === 'oveja') g.rotation.z = .03 * Math.max(0, Math.sin(t * 1.3 + i * 2)); }
       angel.position.set(SX + .015 * Math.sin(t * .6), y(SX, SZ) + .80 + .012 * Math.sin(t * 1.4), SZ + .16); angel.rotation.y = -Math.PI / 2 + .25 * Math.sin(t * .5);
       U.lamp.value.set(SX, GROUND + .22, SZ + .10); U.lampOn.value = lerp(.55, 2.6, U.night.value) * flick; halo.position.set(SX, GROUND + .115, SZ + .03); halo.scale.setScalar(.85); return;
     }
-    const calm = resting(), u = U.scroll.value = calm ? (DAYS[day].agua ? U.pool.value.x - .98 : 2) : s * SPEED;
+    const calm = resting(), u = U.scroll.value = calm ? (DAYS[day].agua ? U.pool.value.x - .98 : 2) : s * SPEED; follow(s, u);
     if (calm) {
       let z = 0; const night = moment === 'parada'; for (const o of tents) {
         if (!o.g.visible) continue; if (ROUTE[o.how]) stroll(o, t); const p = o.g.position, h = height(p.x + u, -p.z); p.y = h; const br = Math.sin(t * 1.5 + o.i);
