@@ -51,6 +51,25 @@
           "imageUrl": "marcador-anterior.png"
         }
       ]
+    },
+    {
+      "id": "reyes-01",
+      "targetIndex": 4,
+      "title": "Los Reyes Magos",
+      "folder": "reyes/",
+      "targetAspect": 0.8,
+      "modelUrl": "camino.glb",
+      "sceneUrl": "reyes.js",
+      "sizeBytes": 4989716,
+      "scaleMode": "relative",
+      "minPrintCm": 12,
+      "status": "live",
+      "updatedAt": "2026-12-29T05:30:00Z",
+      "imageUrl": "marcador.png",
+      "opening": [
+        0.9275,
+        1.1775
+      ]
     }
   ]
 }
