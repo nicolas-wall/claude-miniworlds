@@ -85,6 +85,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { sunAltitude } from './js/sol.js';
 import { ARCamera } from './js/camara.js';
 import { Door } from './js/puerta.js';
+import { Shade } from './js/parasol.js';
 import { Sound } from './js/sonido.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
@@ -148,7 +149,7 @@ function tick(renderer, scene, camera, items) {
   }
   tell(on?.world && !on.door.closed ? on.world : null); if (on?.world) sound.focus(on.world.channel); sound.update(!!on?.world && !on.door.closed, on?.door.k ?? 0, eye); renderer.render(scene, camera);
 }
-const item = w => { const i = { w, world: null, door: new Door(w.opening || [1, 1 / w.targetAspect]), group: new THREE.Group(), seen: false, loading: false }; i.group.add(i.door.group); return i; };
+const item = w => { const i = { w, world: null, door: new (w.cover === 'parasol' ? Shade : Door)(w.opening || [1, 1 / w.targetAspect]), group: new THREE.Group(), seen: false, loading: false }; i.group.add(i.door.group); return i; };
 const picture = (w, name) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo bajar ' + name)); i.src = asset(w, name); });
 /** Prepara los materiales sin trabar la imagen; la puerta espera cerrada. */
 const shadows = r => { r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; };
