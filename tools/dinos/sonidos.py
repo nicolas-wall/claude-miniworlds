@@ -40,12 +40,24 @@ def loops(parts):
     return np.concatenate(seq), cue
 bg, cues = loops(dict(dia=(dia, .8), noche=(noc, .8))); save('fondo', bg, '40k')
 # ---- sueltos
-u = T(.7); n = len(u); paso = np.sin(TAU * (48 * u + 1.6 * (1 - np.exp(-u * 30)))) * np.exp(-u * 9) + .6 * np.sin(TAU * 92 * u) * np.exp(-u * 16) + .22 * band(n, 120, 900, -.5) * np.exp(-u * 18) + .07 * band(n, 900, 4000) * np.exp(-np.abs(u - .05) * 30); paso = room(paso, .2, .5, 700)
+u = T(.7); n = len(u); paso = np.sin(TAU * (48 * u + 1.6 * (1 - np.exp(-u * 30)))) * np.exp(-u * 9) + .6 * np.sin(TAU * 92 * u) * np.exp(-u * 16) + .40 * band(n, 160, 1100, -.4) * np.exp(-u * 16) + .07 * band(n, 900, 4000) * np.exp(-np.abs(u - .05) * 30); paso = room(paso, .2, .5, 700)
 D = 3.4; u = T(D); n = len(u); e = np.interp(u / D, [0, .05, .16, .55, .8, 1], [0, .45, 1, .9, .4, 0])
 rug = voz(D, ([0, .15, .5, 1], [58, 96, 82, 44]), ((190, 130, 1), (520, 200, .8), (1150, 330, .45), (2300, 600, .16)), .6, .9, 60, .45); alto = voz(D, ([0, .18, .45, 1], [210, 390, 330, 150]), ((700, 300, 1), (1500, 420, .7), (2700, 600, .3)), .7, .5, 24, .5) * np.interp(u / D, [0, .08, .25, .6, 1], [0, .6, 1, .35, 0])
-rug = np.tanh(1.6 * (rug / rug.std() * .45 + alto / alto.std() * .20) * e) + .30 * np.sin(TAU * np.cumsum(np.interp(u / D, [0, 1], [46, 31])) / SR) * e; rug = room(rug, .55, 2.2, 1800)
+viejo = np.tanh(1.6 * (rug / rug.std() * .45 + alto / alto.std() * .20) * e) + .30 * np.sin(TAU * np.cumsum(np.interp(u / D, [0, 1], [46, 31])) / SR) * e
+# rugido: toma aire (.5 s) y suelta. El parlante de un telefono no reproduce nada por debajo de unos 400 Hz, asi que el cuerpo va entre 500 y 3000 y el grave queda para quien use auriculares
+D = 4.3; u = T(D); n = len(u); A = .50; q = (u - A) / (D - A); e = np.interp(q, [0, .035, .10, .45, .62, .82, 1], [0, .75, 1, .95, .7, .25, 0]) * (q > 0)
+f = np.interp(q, [0, .10, .45, .75, 1], [62, 118, 104, 78, 46]) * (1 + .05 * band(n, 3, 14)); ph = TAU * np.cumsum(f) / SR; golpe = np.clip(np.sin(ph), 0, 1) ** 2      # las cuerdas que baten
+ronco = form(sum(np.sin(h * ph + h * h * .7) / h ** .25 for h in range(1, 42)) * (1 + .45 * band(n, 14, 40)), ((330, 190, .8), (720, 260, 1), (1350, 380, .85), (2500, 700, .45)))
+fg = np.interp(q, [0, .08, .30, .55, .8, 1], [260, 560, 500, 430, 280, 170]) * (1 + .035 * band(n, 5, 30)); pg = TAU * np.cumsum(fg) / SR; grito = form(sum(np.sin(h * pg + .8 * np.sin(ph / 2) * h ** .5) / h ** .5 for h in range(1, 12)) * (1 + .45 * band(n, 22, 60)), ((820, 330, 1), (1650, 480, .9), (2900, 700, .5))) * np.interp(q, [0, .08, .3, .55, .75, 1], [0, .8, 1, .75, .25, 0])
+raspa = band(n, 500, 2400, -.6) * (.25 + golpe); hondo = np.sin(ph / 2) + .6 * np.sin(ph); no = lambda x: x / x.std()
+rug = np.tanh(2.6 * (no(ronco) * .60 + no(grito) * .62 + no(raspa) * .15 + no(hondo) * .14) * e) * (e > 0); aire = band(n, 350, 2400, -.4) * np.clip(u / .4, 0, 1) ** 2 * np.clip((A + .03 - u) / .10, 0, 1) * .10; G = np.fft.rfftfreq(n, 1 / SR); rug = np.fft.irfft(np.fft.rfft(rug) / (1 + (G / 2900) ** 3), n); rug = room(rug / np.abs(rug).max() + aire, .22, 2.0, 3200)
+def oido(x): X_ = np.fft.rfft(x); g = np.fft.rfftfreq(len(x), 1 / SR); return np.sqrt((np.fft.irfft(X_ * ((g > 450) & (g < 6000)), len(x)) ** 2)[int(.6 * SR):int(2.6 * SR)].mean()) / np.abs(x).max()
+print('rugido en el parlante de un telefono: antes %.3f, ahora %.3f' % (oido(room(viejo, .55, 2.2, 1800)), oido(rug)))
 def suave(x, d, a, r): return x * env(T(d), d, a, r)
 b1 = suave(voz(.85, ([0, .3, 1], [88, 74, 52]), ((210, 120, 1), (560, 190, .6), (1200, 300, .2)), .5, 1.6), .85, .06, .5); b2 = suave(voz(.55, ([0, 1], [70, 50]), ((210, 120, 1), (480, 170, .5)), .5, 2.2), .55, .05, .35); buf = room(np.concatenate([b1, np.zeros(int(.18 * SR)), b2 * .7]), .3, 1, 1600)
+def ronquido(d, f0): q = T(d); m = len(q); p = TAU * np.cumsum(np.interp(q / d, [0, .4, 1], [f0, f0 * 1.25, f0 * .8]) * (1 + .06 * band(m, 3, 16))) / SR; pulso = np.clip(np.sin(p), 0, 1) ** 5; return no(form(pulso * (1 + .3 * band(m, 300, 2500)), ((280, 170, 1), (640, 240, 1), (1300, 400, .6)))) * env(q, d, .25, .6)
+gru = room(np.tanh(.6 * ronquido(2.3, 27)), .3, 1.2, 2200)      # gorgoteo grave de garganta, como un cocodrilo
+olf = room(np.concatenate([np.concatenate([band(int(d * SR), lo, hi, -.3) * env(T(d), d, .04, .07) * a, np.zeros(int(g * SR))]) for d, lo, hi, a, g in ((.17, 700, 3200, .8, .07), (.15, 800, 3600, 1, .07), (.16, 750, 3400, .9, .16), (.42, 350, 1700, .7, .02))]), .15, .6, 3000)
 can = room(suave(voz(3.2, ([0, .25, .7, 1], [62, 104, 92, 58]), ((150, 80, 1), (330, 110, .7), (690, 160, .25)), .08, .15, 22, .8), 3.2, .5, 1.2), .8, 2.8, 1200)
 lla = room(np.concatenate([suave(voz(d, ([0, .3, 1], [f, f * 1.7, f * 1.15]), ((620, 220, 1), (1350, 330, .7), (2500, 500, .25)), .25, .3, 26, .6), d, .04, .2) for d, f in ((.42, 210), (.38, 230), (.75, 215))]), .5, 1.5, 3000)
 chi = room(np.concatenate([np.concatenate([suave(voz(d, ([0, .25, 1], [f, f * 1.5, f * .9]), ((1500, 500, 1), (2900, 700, .7)), .5, .35, 14, .5), d, .015, .06), np.zeros(int(g * SR))]) for d, f, g in ((.13, 620, .05), (.11, 680, .05), (.12, 640, .12), (.28, 560, .02))]), .4, 1.1, 4500)
@@ -53,7 +65,7 @@ chi = room(np.concatenate([np.concatenate([suave(voz(d, ([0, .25, 1], [f, f * 1.
 D = 3.0; u = T(D); n = len(u); m = np.interp(u, [0, .35, .6, 2.1, 2.3, D], [0, 0, 1, 1, 0, 0]); puerta = sum(.16 / h * np.sin(TAU * np.cumsum(np.interp(u, [.35, .9, 2.0, 2.3], [38, 74, 74, 45])) / SR * h + h) for h in range(1, 9)) * m + .07 * band(n, 300, 2400, -.3) * m * (.6 + .4 * np.sin(TAU * 13 * u))
 for t, a, f0 in ((.04, .9, 190), (.20, .7, 260), (2.3, 1, 88)): v = np.maximum(u - t, 0); puerta += (u > t) * a * (np.sin(TAU * f0 * v) * np.exp(-v * 24) + .35 * np.sin(TAU * f0 * 5.3 * v) * np.exp(-v * 38) + .25 * band(n, 900, 5000) * np.exp(-v * 70))
 puerta = room(puerta, .4, 1.2, 2600)
-parts = dict(paso=(paso, .8), rugido=(rug, .95), bufido=(buf, .8), canto=(can, .8), llamado=(lla, .75), chillido=(chi, .65), puerta=(puerta, .85)); seq, at = [np.zeros(int(.2 * SR))], .2
+parts = dict(paso=(paso, .8), rugido=(rug, .98), grunido=(gru, .8), olfateo=(olf, .7), bufido=(buf, .8), canto=(can, .8), llamado=(lla, .75), chillido=(chi, .65), puerta=(puerta, .85)); seq, at = [np.zeros(int(.2 * SR))], .2
 for k, (x, pk) in parts.items(): f = int(.05 * SR); x = x / np.abs(x).max() * pk; x[-f:] *= np.linspace(1, 0, f); cues[k] = [round(at, 3), round(len(x) / SR + .03, 3)]; gap = np.zeros(int(.2 * SR)); seq += [x, gap]; at += (len(x) + len(gap)) / SR
-save('sonidos', np.concatenate(seq), '56k'); js = f'{OUT}/dinos.js'; s = open(js, encoding='utf8').read(); s, k = re.subn(r'/\*cues\*/.*?/\*fin\*/', lambda _: '/*cues*/' + json.dumps(cues) + '/*fin*/', s); assert k == 1; open(js, 'w', encoding='utf8', newline='\n').write(s)
+save('sonidos', np.concatenate(seq), '72k'); js = f'{OUT}/dinos.js'; s = open(js, encoding='utf8').read(); s, k = re.subn(r'/\*cues\*/.*?/\*fin\*/', lambda _: '/*cues*/' + json.dumps(cues) + '/*fin*/', s); assert k == 1; open(js, 'w', encoding='utf8', newline='\n').write(s)
 print(json.dumps(cues), {k: os.path.getsize(f'{OUT}/{k}.mp3') for k in ('fondo', 'sonidos')})

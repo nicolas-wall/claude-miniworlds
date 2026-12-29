@@ -27,7 +27,7 @@ export class Animal {
       const z = mean(l => l.foot.z), hz = mean(l => l.hip.z), x = mean(l => Math.abs(l.foot.x - l.from.a.x)), hx = mean(l => Math.abs(l.hip.x)), hy = mean(l => l.hip.y);
       for (const l of L) { const s = l.left ? 1 : -1; l.z0 = z; l.x0 = x * s * (how.junta ?? 1); l.hip.set(hx * s, hy, hz); }
     }
-    this.height = Math.max(...this.legs.map(l => l.from.a.y + l.hip.y)); this.root = this.axis[0].a.clone(); this.phase = 0; this.beat = 0; this.look = this.nod = this.open = this.low = this.go = this.turn = this.tilt = this.lunge = 0; this.seed = Math.random() * 9;
+    this.height = Math.max(...this.legs.map(l => l.from.a.y + l.hip.y)); this.root = this.axis[0].a.clone(); this.phase = 0; this.beat = 0; this.look = this.nod = this.open = this.low = this.go = this.turn = this.tilt = this.lunge = this.rise = this.shake = 0; this.seed = Math.random() * 9;
   }
   put(i, p, q) { this.bones[i].position.copy(p); this.bones[i].quaternion.copy(q); }
   /** v: metros por segundo (0 = quieto). spin: giro en radianes por segundo. Devuelve true cuando un pie toca el suelo. */
@@ -36,17 +36,17 @@ export class Animal {
     const H = this.how, D = H.apoyo ?? .62, full = H.paso * this.height, run = Math.max(1, v / H.v), hold = full / (H.v * run), T = t + this.seed, pace = clamp(v / H.v), go = this.go = Math.max(pace, clamp(Math.abs(spin) / (H.giro * .5)) * .75); if (go > .02) this.phase += dt * D / hold;
     const w = this.phase * 2 * PI, rest = 1 - go, bird = this.legs[0].bird, was = this.beat, N = this.axis.length; this.beat = Math.floor(this.phase * (bird ? 2 : 4) + .5);
     // cuerpo: sube y baja con cada paso, y se hamaca hacia la pata que apoya
-    const bob = Math.cos(w * 2) * go, sway = Math.sin(w) * go, base = V((sway * .018 + rest * .022 * Math.sin(T * .47)) * this.height, this.root.y - this.height * (.012 * go * (1 + bob) + .035 * go * (H.baja ?? 1)) + Math.sin(T * 1.25) * .004 * this.height - this.low * (bird ? .05 : 0) * this.height, this.root.z + this.lunge), roll = new THREE.Quaternion().setFromAxisAngle(Z, -sway * (bird ? .045 : .03));
+    const bob = Math.cos(w * 2) * go, sway = Math.sin(w) * go, base = V((sway * .018 + rest * .022 * Math.sin(T * .47)) * this.height, this.root.y - this.height * (.012 * go * (1 + bob) + .035 * go * (H.baja ?? 1)) + Math.sin(T * 1.25) * .004 * this.height - this.low * (bird ? .09 : 0) * this.height, this.root.z + this.lunge), roll = new THREE.Quaternion().setFromAxisAngle(Z, -sway * (bird ? .045 : .03));
     let p = base.clone();
     this.axis.forEach((s, k) => {
       const n = k - 2, f = n < 0 ? 0 : 1 / (this.nNeck + 1), last = k === N - 1, yaw = -sway * (k === 0 ? .05 : -.03) + f * (this.look + .10 * Math.sin(T * .43) * (1 - go * .5)) + this.turn * (k < 2 ? .3 : .5 * f); let pitch = s.pitch + (H.cuello?.[k] ?? 0);
-      if (n >= 0) pitch += f * (this.nod - (last ? .1 : 1.5) * this.low + .05 * Math.sin(w * 2 + .9 - k * .3) * go + .035 * Math.sin(T * .8 - k * .5)); else pitch += .010 * bob - (bird ? .20 : .05) * this.low;
+      if (n >= 0) pitch += this.rise * (last ? H.grito?.[1] ?? .55 : (H.grito?.[0] ?? .6) * (.7 + .3 * k / N)) + this.shake * (last ? 1 : .4) - (last ? H.hocico?.[1] ?? 0 : H.hocico?.[0] ?? 0) * this.low + f * (this.nod - (last ? .1 : 1.5) * this.low + .05 * Math.sin(w * 2 + .9 - k * .3) * go + .035 * Math.sin(T * .8 - k * .5)); else pitch += .010 * bob - (bird ? .26 : .05) * this.low + (bird ? .13 : .03) * this.rise;
       a1.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); s.q.setFromUnitVectors(s.dir, a1); if (k < 2) s.q.premultiply(roll); if (last) s.q.premultiply(q2.setFromAxisAngle(a1, this.tilt)); s.p.copy(p); this.put(s.i, s.p, s.q); p.addScaledVector(a1, s.len);
     });
     // cola: una onda que baja desde la cadera
     p = base.clone(); const nt = this.tail.length;
     this.tail.forEach((s, k) => {
-      const u = k / (nt - 1), yaw = -(.05 * sway + u * ((.10 + .10 * go) * Math.sin(w - u * 2.2 + .6) * go + .16 * Math.sin(T * .55 - u * 1.7) * (H.cola ?? 1) + this.turn * .8)), pitch = clamp(s.pitch * (H.recta ?? .6), -.45, .4) + u * .05 * Math.sin(w * 2 - u * 2) * go + (H.levanta ?? 0) * u + (bird ? .16 : 0) * this.low * (1 - u);
+      const u = k / (nt - 1), yaw = -(.05 * sway + u * ((.10 + .10 * go) * Math.sin(w - u * 2.2 + .6) * go + .16 * Math.sin(T * .55 - u * 1.7) * (H.cola ?? 1) + this.turn * .8)), pitch = clamp(s.pitch * (H.recta ?? .6), -.45, .4) + u * .05 * Math.sin(w * 2 - u * 2) * go + (H.levanta ?? 0) * u + (bird ? .20 : 0) * this.low * (1 - u) - (bird ? .16 : 0) * this.rise * (1 - u * .5);
       a1.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)); s.q.setFromUnitVectors(s.dir, a1); s.p.copy(p); this.put(s.i, s.p, s.q); p.addScaledVector(a1, s.len);
     });
     if (this.jaw) { const h = this.axis[N - 1], j = this.jaw; q1.copy(h.q).multiply(q2.setFromAxisAngle(j.hinge, (H.boca ?? 0) * (1 - this.open))); j.p.copy(j.off).applyQuaternion(h.q).add(h.p); this.put(j.i, j.p, q1); }

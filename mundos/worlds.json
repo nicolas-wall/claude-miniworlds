@@ -79,11 +79,11 @@
       "targetAspect": 0.8,
       "modelUrl": "plantas.glb",
       "sceneUrl": "dinos.js",
-      "sizeBytes": 3110000,
+      "sizeBytes": 3190000,
       "scaleMode": "relative",
       "minPrintCm": 12,
       "status": "live",
-      "updatedAt": "2026-12-29T21:00:00Z",
+      "updatedAt": "2026-12-29T23:30:00Z",
       "imageUrl": "marcador.png",
       "opening": [
         0.9275,
