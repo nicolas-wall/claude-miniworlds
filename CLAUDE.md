@@ -123,6 +123,7 @@ Por eso `bundleUrl` es propiedad de un grupo, no constante global.
 - `modelUrl` — modelo con el que arranca el mundo. Una escena puede pedir más modelos cuando los necesita (`model('x.glb')`): Los Reyes Magos baja aparte el campamento y el pesebre. `sizeBytes` es lo máximo que baja una visita.
 - `sizeBytes` — permite advertir *"3,9 MB, ¿continuar?"* antes de quemarle datos al usuario.
 - `minPrintCm` — límite duro de impresión, no sugerencia (ver 6.3).
+- `preview` — opcional: el mundo sale en la portada. Necesita en su carpeta `tapa.webp` y `vistazo-dia` / `vistazo-noche` en `.webp` y `.mp4` (440×558, 5 s, con la cámara hamacándose; ver `js/portada.js`).
 - `status` (`draft` / `live` / `retired`) — apagar un mundo sin deploy.
 - `updatedAt` — cache-busting. Sin esto el CDN sirve el `.glb` viejo y no se entiende por qué no actualiza.
 - `schemaVersion` — presente desde el día uno para permitir migración.

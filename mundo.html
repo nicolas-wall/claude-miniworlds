@@ -4,32 +4,62 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>MiniWorlds</title>
+<meta name="description" content="Imágenes impresas que se abren como una puerta. Apuntá con la cámara del teléfono y mirá el mundo que hay adentro.">
+<meta name="theme-color" content="#3FA9E8">
 <link rel="icon" href="data:,">
+<script>/* en nicowall.com/miniworlds no hay barra al final: sin esto, los archivos se buscarian un nivel mas arriba */ if (/\/miniworlds$/.test(location.pathname)) document.write('<base href="' + location.pathname + '/">');</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rokkitt:wght@500;700;800&display=swap">
 <style>
-  :root { --ink: #0B0E14; --ink-2: #151A24; --signal: #FFB020; --ok: #4ADE80; --line: #2A3341; --text: #E8EDF4; --muted: #8E9BAE; }
+  :root { --ink: #15130F; --paper: #fff; --lamp: #FFC52E; --line: #15130F33; --top: #3FA9E8; --low: #BFE6F7; --ground: #fff; --on: #15130F; }
+  :root[data-sky=tarde] { --top: #E8606B; --low: #FFC98A; } :root[data-sky=noche] { --top: #0C1640; --low: #35478F; --ground: #15130F; --on: #fff; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { height: 100%; background: var(--ink); color: var(--text); font-family: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace; overscroll-behavior: none; overflow: hidden; }
-  #stage { position: fixed; inset: 0; overflow: hidden; }
-  .screen { position: fixed; inset: 0; background: var(--ink); display: flex; flex-direction: column; justify-content: center; padding: 32px 26px calc(32px + env(safe-area-inset-bottom, 0px)); gap: 18px; z-index: 10; }
+  html, body { height: 100%; background: var(--ink); color: var(--ink); font: 500 18px/1.4 Rokkitt, Rockwell, "Roboto Slab", Georgia, serif; overscroll-behavior: none; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  #stage { position: fixed; inset: 0; overflow: hidden; } #stage canvas { display: block; }
   [hidden] { display: none !important; }
-  .eyebrow { color: var(--signal); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; }
-  h1 { font-size: 28px; font-weight: 600; line-height: 1.15; }
-  p { color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 44ch; }
-  button { font: inherit; font-size: 14px; font-weight: 600; background: var(--signal); color: var(--ink); border: 0; padding: 16px; cursor: pointer; width: 100%; max-width: 420px; }
-  button:disabled { opacity: .5; }
-  #pill { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: rgba(11,14,20,.78); padding: 9px 14px; font-size: 12px; white-space: nowrap; z-index: 5; transition: opacity .4s; }
-  #pill.found { opacity: 0; }
-  #fps { position: fixed; right: 10px; top: calc(12px + env(safe-area-inset-top, 0px)); font-size: 10px; color: var(--muted); z-index: 5; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
-  #stage canvas { display: block; }
-  #foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: rgba(11,14,20,.78); }
-  #log { padding: 12px 16px 2px; max-width: 640px; } #log b { font-size: 13px; color: var(--signal); font-weight: 600; } #log p { font-size: 12px; line-height: 1.45; color: var(--text); max-width: none; margin-top: 3px; }
-  #way { position: relative; height: 2px; margin: 10px 16px 4px 0; background: var(--line); } #way i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--signal); } #way i::after { content: ''; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--signal); } #way svg { position: absolute; right: -16px; top: -6px; }
-  #clock { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
-  #clock output { font-size: 15px; font-variant-numeric: tabular-nums; min-width: 5ch; }
-  #clock input { width: 100%; height: 32px; accent-color: var(--signal); }
-  #clock button { width: auto; padding: 10px 12px; font-size: 12px; background: var(--ink-2); color: var(--text); border: 1px solid var(--line); }
-  #btn-sound { display: grid; place-items: center; min-height: 38px; } #btn-sound[aria-pressed=true] .off, #btn-sound[aria-pressed=false] .on { display: none; }
-  #clock button[aria-pressed=true] { border-color: var(--signal); color: var(--signal); }
+  .screen { position: fixed; inset: 0; z-index: 10; overflow: hidden auto; background: var(--ground); color: var(--on); }
+  .note { display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 32px 26px calc(32px + env(safe-area-inset-bottom, 0px)); }
+  h1 { font-size: clamp(30px, 8.6vw, 44px); font-weight: 800; line-height: 1.02; letter-spacing: -.01em; text-wrap: balance; }
+  p { max-width: 40ch; text-wrap: pretty; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; } button:focus-visible, input:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
+  .go { font-size: 22px; font-weight: 800; line-height: 1; color: #15130F; background: var(--lamp); border: 3px solid #15130F; border-radius: 999px; padding: 19px 24px 17px; width: 100%; max-width: 400px; box-shadow: 0 5px 0 #15130F; transition: transform .1s, box-shadow .1s; }
+  .go:active { transform: translateY(4px); box-shadow: 0 1px 0 #15130F; } .go:disabled { opacity: .55; }
+  :root[data-sky=noche] .go { border-color: #fff; box-shadow: 0 5px 0 #fff; } :root[data-sky=noche] .go:active { box-shadow: 0 1px 0 #fff; }
+
+  /* portada: el cielo de esta hora, la imagen que se abre y el suelo dibujado en tinta */
+  #scr-start { display: grid; grid-template-rows: minmax(min-content, 1fr) auto; --w: min(62vw, 38svh, 360px); --in: calc(var(--w) * .03625); }
+  .sky { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-height: calc(var(--w) * 1.25 + 92px); padding: calc(16px + env(safe-area-inset-top, 0px)) 16px 0; background: linear-gradient(var(--top), var(--low)); overflow: hidden; }
+  .sky > svg { position: absolute; inset: 0; width: 100%; height: 100%; } .stars, .moon { display: none; } :root[data-sky=noche] :is(.stars, .moon) { display: inline; } :root[data-sky=noche] :is(.clouds, .sun) { display: none; } .clouds { animation: drift 60s ease-in-out infinite alternate; } @keyframes drift { to { transform: translateX(26px); } }
+  .brand { position: relative; font-size: 27px; font-weight: 800; line-height: 1; } :root[data-sky=noche] .brand { color: #fff; }
+  .scene { position: relative; z-index: 2; perspective: 1000px; margin-bottom: -26px; }
+  #card { --tilt: 0rad; display: block; position: relative; width: var(--w); height: calc(var(--w) * 1.25); transform-style: preserve-3d; transform: rotateY(var(--tilt)); }
+  #card.out .body { transform: translateX(-110vw) rotate(-14deg); opacity: 0; } #card.in .body { transform: translateX(110vw) rotate(14deg); transition: none; }
+  .body { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform .45s cubic-bezier(.2,.9,.3,1.1); visibility: hidden; } #card[data-ready] .body { visibility: visible; }
+  .body > img { width: 100%; height: 100%; display: block; background: #fff; } .hole { position: absolute; inset: var(--in); overflow: hidden; background: #15130F; } .hole video { width: 100%; height: 100%; object-fit: cover; display: block; } .hole::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px #15130F, inset 0 10px 18px #0006; }
+  .leaf { position: absolute; top: var(--in); bottom: var(--in); width: calc(50% - var(--in)); transform-style: preserve-3d; transition: transform .55s cubic-bezier(.5,0,.6,1); } .leaf.l { left: var(--in); transform-origin: 0 50%; } .leaf.r { right: var(--in); transform-origin: 100% 50%; }
+  .open .leaf { transition: transform 1.25s cubic-bezier(.5,0,.15,1); } .open .leaf.l { transform: rotateY(-118deg); } .open .leaf.r { transform: rotateY(118deg); }
+  .leaf > * { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; } .leaf img { position: absolute; top: calc(var(--in) * -1); left: calc(var(--in) * -1); width: var(--w); max-width: none; height: calc(var(--w) * 1.25); } .leaf.r img { left: auto; right: calc(var(--in) * -1); }
+  .back { transform: rotateY(180deg); background: #EFE9DB; border: 2px solid #15130F; display: grid; gap: 8%; padding: 9% 14%; } .back i { border: 2px solid #15130F; outline: 1px solid #15130F; outline-offset: -7px; } .back::after { content: ''; position: absolute; top: 48%; width: 9%; aspect-ratio: 1; border-radius: 50%; background: var(--lamp); border: 2px solid #15130F; } .l .back::after { left: 2%; } .r .back::after { right: 2%; }
+  .ground { position: relative; padding: 46px 24px calc(22px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; background: var(--ground); }
+  .hill { position: absolute; left: 0; bottom: calc(100% - 1px); width: 100%; height: 64px; } .hill path { fill: none; stroke: var(--on); stroke-width: 2.5; vector-effect: non-scaling-stroke; } .hill path:first-child { fill: var(--ground); }
+  #name { position: relative; margin-top: -8px; font-size: 19px; font-weight: 700; line-height: 1; min-height: 1em; } .fine { font-size: 15px; opacity: .72; margin-top: 4px; }
+  @media (max-height: 620px) { #scr-start { --w: min(50vw, 33svh); } .ground { padding-top: 34px; gap: 8px; } h1 { font-size: 26px; } }
+  @media (max-height: 580px) and (max-width: 599px) { #scr-start { --w: min(46vw, 28svh); } .sky { min-height: calc(var(--w) * 1.25 + 62px); } }
+  @media (orientation: landscape) and (max-height: 620px) { #scr-start { --w: min(30vw, 56svh); grid-template: minmax(0, 1fr) / 1fr 1fr; } .ground { justify-content: center; padding-top: 22px; } .hill { display: none; } .scene { margin-bottom: 0; } .sky { min-height: 0; justify-content: space-evenly; } }
+  @media (prefers-reduced-motion: reduce) { .clouds { animation: none; } .leaf, .open .leaf, .body, .go { transition: none; } }
+
+  /* con la camara abierta */
+  #pill { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: var(--paper); border: 2.5px solid var(--ink); border-radius: 999px; padding: 10px 18px 8px; font-weight: 700; line-height: 1.1; width: max-content; max-width: calc(100vw - 32px); text-align: center; z-index: 5; transition: opacity .4s; } #pill.found { opacity: 0; }
+  #fps { position: fixed; right: 10px; top: calc(12px + env(safe-area-inset-top, 0px)); font-size: 13px; color: #fff; z-index: 5; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+  #foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--paper); }
+  #log { padding: 13px 18px 2px; max-width: 640px; } #log b { font-size: 19px; font-weight: 800; line-height: 1.1; } #log p { font-size: 16px; line-height: 1.3; max-width: none; margin-top: 2px; }
+  #way { position: relative; height: 3px; margin: 12px 16px 5px 0; background: var(--line); } #way i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); } #way i::after { content: ''; position: absolute; right: -5px; top: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--ink); } #way svg { position: absolute; right: -17px; top: -8px; stroke: var(--ink); stroke-width: 2; }
+  #clock { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  #clock output { font-size: 21px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; min-width: 5ch; }
+  #clock input { width: 100%; height: 44px; accent-color: var(--ink); }
+  #clock button { min-height: 44px; min-width: 44px; padding: 3px 14px 0; font-size: 16px; font-weight: 700; border: 2.5px solid var(--ink); border-radius: 999px; }
+  #btn-sound { display: grid; place-items: center; padding: 0 !important; } #btn-sound[aria-pressed=true] .off, #btn-sound[aria-pressed=false] .on { display: none; }
+  #btn-now[aria-pressed=true] { background: var(--lamp); }
 </style>
 <script type="importmap">
 { "imports": {
@@ -53,29 +83,38 @@
 </div>
 </div>
 
-<section class="screen" id="scr-inapp" hidden>
-  <span class="eyebrow">Cámara no disponible</span>
+<section class="screen note" id="scr-inapp" hidden>
   <h1>Abrí esta página en el navegador del teléfono</h1>
-  <p>La app desde la que entraste no deja usar la cámara. Tocá los tres puntos y elegí <strong style="color:var(--text)">Abrir en el navegador</strong>.</p>
+  <p>La app desde la que entraste no deja usar la cámara. Tocá los tres puntos y elegí <strong>Abrir en el navegador</strong>, o copiá el link y pegalo ahí.</p>
+  <button class="go" id="btn-copy">Copiar el link</button>
 </section>
-<section class="screen" id="scr-tls" hidden>
-  <span class="eyebrow">Conexión insegura</span>
-  <h1>La cámara necesita HTTPS</h1>
-  <p>Abrí la página con https:// o desde localhost.</p>
+<section class="screen note" id="scr-tls" hidden>
+  <h1>La cámara necesita una conexión segura</h1>
+  <p>Abrí la página con https:// adelante.</p>
 </section>
 <section class="screen" id="scr-start">
-  <span class="eyebrow">MiniWorlds</span>
-  <h1 id="title">Cargando…</h1>
-  <p id="intro">Cualquiera de las imágenes de MiniWorlds sirve. Se abre como una puerta, y adentro es la misma hora que afuera. Tiene sonido.</p>
-  <p id="weight"></p>
-  <button id="btn-start" disabled>Activar cámara</button>
-  <p><a href="mundos/creditos.html" style="color:inherit">Créditos</a></p>
+  <div class="sky">
+    <svg viewBox="0 0 390 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <circle class="sun" cx="316" cy="92" r="34" fill="#FFE9A3"/><path class="moon" d="M322 58a34 34 0 1 0 26 52a30 30 0 0 1-26-52z" fill="#FFF3C9"/>
+      <g class="clouds" fill="#fff"><path d="M-14 190h112a17 17 0 0 0-10-31a30 30 0 0 0-55-13a24 24 0 0 0-38 14a15 15 0 0 0-9 30z"/><path d="M318 262h92v-46a26 26 0 0 0-47 6a18 18 0 0 0-28 10a15 15 0 0 0-17 30z" opacity=".85"/><path d="M38 78h62a11 11 0 0 0-6-20a19 19 0 0 0-35-5a13 13 0 0 0-19 8a9 9 0 0 0-2 17z" opacity=".7"/></g>
+      <g class="stars" fill="#fff"><path d="M52 120l3 9 9 3-9 3-3 9-3-9-9-3 9-3zM352 236l2.500 7.500 7.500 2.500-7.500 2.500-2.500 7.500-2.500-7.500-7.500-2.500 7.500-2.500z"/><circle cx="24" cy="62" r="1.800"/><circle cx="92" cy="74" r="1.300"/><circle cx="38" cy="214" r="1.600"/><circle cx="68" cy="286" r="1.300"/><circle cx="20" cy="330" r="1.800"/><circle cx="262" cy="52" r="1.300"/><circle cx="372" cy="160" r="1.800"/><circle cx="330" cy="318" r="1.400"/><circle cx="366" cy="350" r="1.600"/><circle cx="56" cy="168" r="1.200"/></g>
+    </svg>
+    <span class="brand">MiniWorlds</span>
+    <div class="scene"><button id="card" aria-label="Ver otro mundo"><span class="body"><img alt=""><span class="hole"><video muted playsinline preload="auto" tabindex="-1" aria-hidden="true"></video></span><span class="leaf l"><span><img alt=""></span><span class="back"><i></i><i></i></span></span><span class="leaf r"><span><img alt=""></span><span class="back"><i></i><i></i></span></span></span></button></div>
+  </div>
+  <div class="ground">
+    <svg class="hill" viewBox="0 0 390 64" preserveAspectRatio="none" aria-hidden="true"><path d="M-6 70V40C60 14 120 8 196 8s140 8 200 34v28"/><path d="M-6 52C70 28 130 21 200 21s130 9 196 33"/><path d="M-6 64C80 42 140 35 204 35s120 8 192 30"/></svg>
+    <p id="name" aria-live="off"></p>
+    <h1 id="title">Apuntá a la imagen y mirá adentro</h1>
+    <p id="intro">Se abre como una puerta, y adentro es la misma hora que afuera. Subí el volumen.</p>
+    <button class="go" id="btn-start" disabled>Abrir la cámara</button>
+    <p class="fine" id="weight"></p>
+  </div>
 </section>
-<section class="screen" id="scr-error" hidden>
-  <span class="eyebrow">Error</span>
+<section class="screen note" id="scr-error" hidden>
   <h1 id="err-title"></h1>
   <p id="err-body"></p>
-  <button id="btn-retry">Reintentar</button>
+  <button class="go" id="btn-retry">Probar de nuevo</button>
 </section>
 
 <script type="module">
@@ -86,21 +125,22 @@ import { sunAltitude } from './js/sol.js';
 import { ARCamera } from './js/camara.js';
 import { Door } from './js/puerta.js';
 import { Sound } from './js/sonido.js';
+import { cover } from './js/portada.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const show = id => ['scr-inapp', 'scr-tls', 'scr-start', 'scr-error'].forEach(s => $(s).hidden = s !== id);
 const fail = (t, b) => { $('err-title').textContent = t; $('err-body').textContent = b; show('scr-error'); };
 $('btn-retry').onclick = () => location.reload();
+$('btn-copy').onclick = async () => { const b = $('btn-copy'); try { await navigator.clipboard.writeText(location.href); b.textContent = 'Listo, pegalo en el navegador'; } catch { prompt('Copiá este link:', location.href); } };
 
 /* ---------- Datos: que mundos hay ---------- */
-const base = new URL('./mundos/', location.href);      // un solo QR: la camara reconoce cualquiera de las imagenes. Los QR viejos traen ?c=<carpeta>, que solo elige que muestra el visor
+const base = new URL('./mundos/', document.baseURI);      // un solo QR: la camara reconoce cualquiera de las imagenes. Los QR viejos traen ?c=<carpeta>, que solo elige que muestra el visor
 const VIEW = Q.has('ver');                       // ?ver = visor sin camara, para mirar el mundo en la compu
 let cfg;
 try { const r = await fetch(new URL('worlds.json', base), { cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status); cfg = await r.json(); }
 catch (e) { fail('No se encontró el mundo', `No pude leer la lista de mundos (${e.message}).`); throw e; }
 const live = cfg.worlds.filter(w => w.status === 'live' || VIEW && w.status === 'draft'), asset = (w, u) => { const x = new URL(w.folder + u, base); x.searchParams.set('v', w.updatedAt); return x.href; };
-$('title').textContent = 'Apuntá a la imagen';
-$('weight').textContent = `Hay ${live.length} mundos. Cada uno baja recién cuando aparece su imagen: hasta ${(Math.max(...live.map(w => w.sizeBytes)) / 1e6).toFixed(1).replace('.', ',')} MB.`;
+$('weight').textContent = `Cada mundo usa hasta ${Math.ceil(Math.max(...live.map(w => w.sizeBytes)) / 1e6)} MB de datos.`;
 
 /* ---------- Carga diferida de un mundo ---------- */
 const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
@@ -129,6 +169,8 @@ function tell(world, again) { if (world === told && !again) return; told = world
 $('slider').oninput = () => { forced = +$('slider').value; applyTime(); };
 $('btn-now').onclick = () => { forced = null; $('slider').blur(); applyTime(); };
 setInterval(() => forced === null && applyTime(), 30000);
+const sky = () => { const a = sunAltitude(now()), k = a > 9 ? 'dia' : a > -6 ? 'tarde' : 'noche'; document.documentElement.dataset.sky = k; document.querySelector('meta[name=theme-color]').content = { dia: '#3FA9E8', tarde: '#E8606B', noche: '#0C1640' }[k]; }; sky();
+let closeCover = () => {};
 
 /* ---------- Cuadro ---------- */
 const eye = new THREE.Vector3(9, 9, 9), inv = new THREE.Matrix4(); let frames = 0, mark = 0, slow = 0, lite = false, before = 0;
@@ -171,7 +213,7 @@ async function viewer() {
 
 /* ---------- AR ---------- */
 async function startAR() {
-  const btn = $('btn-start'); sound.unlock(); btn.disabled = true; btn.textContent = 'Iniciando…';
+  const btn = $('btn-start'); sound.unlock(); btn.disabled = true; btn.textContent = 'Abriendo…';
   const pill = t => { $('pill').textContent = t || $('pill').textContent; $('pill').classList.toggle('found', !t); }, // un mundo puede tener mas de una imagen: las hojas viejas siguen abriendo el mismo mundo
     shots = live.flatMap(w => { const it = item(w); return [w, ...(w.otherTargets || [])].map(t => ({ n: t.targetIndex, url: t.imageUrl, it })); }), items = new Map(shots.map(s => [s.n, s.it]));
   const [{ MindARThree }, ...pics] = await Promise.all([import('mindar-image-three'), ...shots.map(s => picture(s.it.w, s.url))]);
@@ -190,7 +232,7 @@ async function startAR() {
     const M = { NotAllowedError: ['Falta el permiso de cámara', 'Habilitá la cámara para este sitio en los ajustes del navegador y volvé a intentar.'], NotFoundError: ['No encontré una cámara', 'Este dispositivo no tiene una cámara que se pueda usar.'], NotReadableError: ['La cámara está ocupada', 'Otra app la está usando. Cerrala y volvé a intentar.'] };
     return fail(...(M[e?.name] || ['No se pudo iniciar la cámara', e?.message || 'El navegador no dio acceso a la cámara. Revisá el permiso y volvé a intentar.']));
   }
-  cam.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); shadows(cam.renderer); const all = [...new Set(items.values())]; all.forEach(i => cam.scene.add(i.group)); show(null); $('pill').hidden = $('clock').hidden = $('fps').hidden = false; applyTime();
+  cam.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); shadows(cam.renderer); const all = [...new Set(items.values())]; all.forEach(i => cam.scene.add(i.group)); closeCover(); show(null); $('pill').hidden = $('clock').hidden = false; $('fps').hidden = !Q.has('fps'); applyTime();
   cam.renderer.setAnimationLoop(() => {
     cam.update(performance.now()); const i = items.get(cam.active);
     if (i?.world && i.door.closed && cam.locked) { i.door.open(cam.snapshot()); i.world.opening?.(); }      // se abre recien cuando el mundo esta listo y la imagen bien agarrada
@@ -202,7 +244,7 @@ async function startAR() {
 if (VIEW) viewer().catch(e => { console.error(e); fail('No se pudo abrir el mundo', e.message); });
 else if (/FBAN|FBAV|Instagram|Line\/|Twitter|MicroMessenger|TikTok|musical_ly|Bytedance/i.test(navigator.userAgent)) show('scr-inapp');
 else if (!window.isSecureContext) show('scr-tls');
-else { $('btn-start').disabled = false; $('btn-start').onclick = () => startAR().catch(e => { console.error(e); fail('No se pudo iniciar', e.message); }); }
+else { closeCover = cover({ card: $('card'), name: $('name'), worlds: live.filter(w => w.preview), url: asset, night: () => sunAltitude(now()) < 3, first: Q.get('c') }); $('btn-start').disabled = false; $('btn-start').onclick = () => startAR().catch(e => { console.error(e); fail('No se pudo iniciar', e.message); }); }
 </script>
 </body>
 </html>
