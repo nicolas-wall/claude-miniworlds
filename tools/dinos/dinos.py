@@ -1,5 +1,5 @@
 # De la malla pesada al dinosaurio del telefono: malla liviana, color y relieve horneados en dos texturas, y esqueleto. Escribe mundos/dinos/<nombre>.glb
-# Uso: blender -b --factory-startup -P tools/dinos/dinos.py -- [nombres]
+# Uso: blender -b --factory-startup -P tools/dinos/dinos.py -- [pesos] [nombres]      (pesos: rehace solo como se mueve la piel, sin hornear)
 import bpy, sys, os, math
 from mathutils import Vector
 AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI); from esqueletos import E
@@ -7,6 +7,7 @@ RAIZ = os.path.abspath(os.path.join(AQUI, '..', '..')); REF = os.path.join(RAIZ,
 TINTE = {'trex': (.42, .33, .23), 'triceratops': (1.05, .95, .82), 'stegosaurus': (1.25, 1.1, .85), 'cuellolargo': (1.15, 1.1, 1.), 'troodon': (.95, .92, .85), 'dilophosaurus': (.9, .95, .85), 'pachy': (.85, .8, .74)}
 MANCHA = {'trex': ((.24, .21, .17), (.55, 1.7, .5), .95), 'triceratops': ((.58, .53, .47), (.55, .8, .5), .8), 'stegosaurus': ((.45, .42, .34), (1.4, 2.2, 1.2), .8)}      # color, tamano del dibujo y fuerza del camuflaje del lomo
 ESCAMA = {'trex': 13, 'triceratops': 15, 'stegosaurus': 20, 'cuellolargo': 9, 'dilophosaurus': 30}      # escamas por metro, donde el modelo no las trae
+CERCA = {'trex': .0004, 'pachy': .0015, 'cuellolargo': .0015}      # desde donde se hornea, sobre el largo: mas que el error de la malla liviana y nada mas, porque desde lejos el muslo copia la piel de la panza que lo toca
 def solo(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
 def dentadura(m): return bool(m) and any(k in m.name.lower() for k in ('teeth', 'dient', 'garra', 'eye'))
 def piel(n, o, alto):
@@ -39,6 +40,28 @@ def salida(o, cual):
 def reducir(o, n):
     k = sum(len(p.vertices) - 2 for p in o.data.polygons)
     if k > n: m = o.modifiers.new('d', 'DECIMATE'); m.ratio = n / k; m.use_collapse_triangulate = True; solo(o); bpy.ops.object.modifier_apply(modifier='d')
+def tapada(lo, px, largo):
+    """La piel que en la pose original queda apretada contra otra parte (el muslo contra la panza) copia los pesos de esa otra parte y se rasga al caminar: se los pide a sus vecinas de la misma piel."""
+    import numpy as np; from mathutils.bvhtree import BVHTree
+    me = lo.data; N = len(me.vertices); G = len(lo.vertex_groups); W = np.zeros((N, G)); nom = [g.name for g in lo.vertex_groups]; bv = BVHTree.FromPolygons([v.co for v in px.data.vertices], [q.vertices[:] for q in px.data.polygons]); mal = np.zeros(N, bool)
+    for v in me.vertices:
+        for g in v.groups: W[v.index, g.group] = g.weight
+        q, no, _, d = bv.find_nearest(v.co); mal[v.index] = d > largo * .003 or no.dot(v.normal) < .1
+    W /= np.maximum(W.sum(1, keepdims=True), 1e-6); boca = W[:, [i for i, x in enumerate(nom) if x in ('cabeza', 'mandibula')]].sum(1) > .3; mal &= ~boca; ar = np.array([e.vertices[:] for e in me.edges]); a, b = np.concatenate([ar, ar[:, ::-1]]).T
+    for _ in range(2): m2 = mal.copy(); m2[a[mal[b]]] = True; mal = m2 & ~boca      # un anillo de margen: el pliegue tambien esta mezclado
+    vec = np.maximum(np.bincount(a, minlength=N), 1)[:, None]; X = W.copy()
+    ok = ~mal; toca = ok.copy()      # las partes sueltas que quedaron enteras tapadas no tienen a quien pedirle: se dejan
+    for _ in range(400):
+        t2 = toca.copy(); t2[a[toca[b]]] = True
+        if (t2 == toca).all(): break
+        toca = t2
+    mal &= toca
+    cual = np.nonzero(mal)[0]; k = mal[a]; o = np.argsort(a[k], kind='stable'); b2 = b[k][o]; ini = np.searchsorted(a[k][o], cual)
+    if len(cual):
+        for _ in range(3000): X[cual] = np.add.reduceat(X[b2], ini, axis=0) / vec[cual]
+    for i in np.nonzero(mal)[0]:
+        for g in range(G): lo.vertex_groups[g].add([int(i)], float(X[i, g]), 'REPLACE') if X[i, g] > .003 else lo.vertex_groups[g].remove([int(i)])
+    print('TAPADA', int(mal.sum()), 'de', N)
 def procesar(n):
     D = E[n]; bpy.ops.wm.open_mainfile(filepath=os.path.join(REF, n + '.blend')); s = bpy.context.scene; s.tool_settings.mesh_select_mode = (False, False, True); hi = bpy.data.objects[n]; alto = max(v.co.z for v in hi.data.vertices); largo = max(v.co.y for v in hi.data.vertices) * 2
     solo(hi); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=largo * 1e-5); bpy.ops.object.mode_set(mode='OBJECT'); bpy.ops.object.shade_smooth()
@@ -59,7 +82,7 @@ def procesar(n):
     piel(n, hi, alto); R = D['tex']; t = m.node_tree; b = t.nodes['Principled BSDF']; s.render.engine = 'CYCLES'; s.cycles.samples = 8; p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices(); [setattr(d, 'use', True) for d in p.devices]; s.cycles.device = 'GPU'
     for cual, tipo, esp in (('COLOR', 'EMIT', 'sRGB'), ('RELIEVE', 'NORMAL', 'Non-Color')):
         im = bpy.data.images.new(cual, R, R, float_buffer=False); im.colorspace_settings.name = esp; x = t.nodes.new('ShaderNodeTexImage'); x.image = im; t.nodes.active = x; salida(hi, cual); bpy.ops.object.select_all(action='DESELECT'); hi.select_set(True); lo.select_set(True); bpy.context.view_layer.objects.active = lo
-        bpy.ops.object.bake(type=tipo, use_selected_to_active=True, cage_extrusion=largo * .006, max_ray_distance=largo * .012, margin=8, normal_space='TANGENT')
+        bpy.ops.object.bake(type=tipo, use_selected_to_active=True, cage_extrusion=largo * CERCA.get(n, .0008), max_ray_distance=largo * CERCA.get(n, .0008) * 2.5, margin=8, normal_space='TANGENT')
         if cual == 'COLOR': t.links.new(x.outputs[0], b.inputs['Base Color'])
         else: nm = t.nodes.new('ShaderNodeNormalMap'); t.links.new(x.outputs[0], nm.inputs[1]); t.links.new(nm.outputs[0], b.inputs['Normal'])
         im.filepath_raw = os.path.join(REF, f'{n}-{cual.lower()}.png'); im.file_format = 'PNG'; im.save(); im.pack()
@@ -85,17 +108,27 @@ def procesar(n):
     for q, P in D['patas'].items():
         for l in ([q[1]] if len(q) == 2 else ['L', 'R']): cadena([f'pata{q[0]}{l}{i}' for i in range(len(P) - 1)], [punto(x, 1 if l == 'L' else -1) for x in P], H['pecho'] if q[0] == 'F' else raiz)
     bpy.ops.object.mode_set(mode='OBJECT')
+    pesar(n, lo, hi, A, largo)
+def pesar(n, lo, hi, A, largo):
+    s = bpy.context.scene
     # pesos: se calculan sobre una version cerrada de la malla y se pasan a la liviana
     px = hi.copy(); px.data = hi.data.copy(); s.collection.objects.link(px); solo(px); px.data.remesh_voxel_size = largo * .0042; bpy.ops.object.voxel_remesh(); reducir(px, 60000); px.vertex_groups.clear()
     bpy.ops.object.select_all(action='DESELECT'); px.select_set(True); A.select_set(True); bpy.context.view_layer.objects.active = A; bpy.ops.object.parent_set(type='ARMATURE_AUTO')
     solo(px); bpy.ops.object.mode_set(mode='WEIGHT_PAINT'); bpy.ops.object.vertex_group_smooth(group_select_mode='ALL', factor=.5, repeat=6); bpy.ops.object.mode_set(mode='OBJECT')
     malos = sum(1 for v in px.data.vertices if not v.groups); lo.vertex_groups.clear(); [lo.vertex_groups.new(name=g.name) for g in px.vertex_groups]; dt = lo.modifiers.new('p', 'DATA_TRANSFER'); dt.object = px; dt.use_vert_data = True; dt.data_types_verts = {'VGROUP_WEIGHTS'}; dt.vert_mapping = 'POLYINTERP_NEAREST'; solo(lo); bpy.ops.object.datalayout_transfer(modifier='p'); bpy.ops.object.modifier_apply(modifier='p')
+    tapada(lo, px, largo)
     bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4); bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False); lo.parent = A; q = lo.modifiers.new('e', 'ARMATURE'); q.object = A
     bpy.data.objects.remove(px); bpy.data.objects.remove(hi); lo.name = lo.data.name = 'dino'; bpy.ops.wm.save_as_mainfile(filepath=os.path.join(REF, n + '-liviano.blend'), compress=True)
     bpy.ops.object.select_all(action='DESELECT'); lo.select_set(True); A.select_set(True); f = os.path.join(SAL, n + '.glb')
     bpy.ops.export_scene.gltf(filepath=f, use_selection=True, export_image_format='WEBP', export_image_quality=80, export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7, export_draco_position_quantization=13, export_draco_normal_quantization=9, export_draco_texcoord_quantization=12, export_animations=False, export_def_bones=False, export_rest_position_armature=True)
     print('DINO', n, len(lo.data.polygons), 'sin peso', malos, round(os.path.getsize(f) / 1e6, 2), 'MB')
+def repesar(n):      # solo los pesos, sobre lo ya horneado
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(REF, n + '-liviano.blend'))
+    with bpy.data.libraries.load(os.path.join(REF, n + '.blend')) as (de, a): a.objects = [n]
+    hi = a.objects[0]; bpy.context.scene.collection.objects.link(hi); lo = bpy.data.objects['dino']; A = lo.parent; lo.parent = None; lo.modifiers.clear(); largo = max(v.co.y for v in hi.data.vertices) * 2
+    solo(hi); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=largo * 1e-5); bpy.ops.object.mode_set(mode='OBJECT'); pesar(n, lo, hi, A, largo)
 import traceback
-for n in (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) or list(E):
-    try: procesar(n)
+PIDE = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+for n in [x for x in PIDE if x != 'pesos'] or list(E):
+    try: (repesar if 'pesos' in PIDE else procesar)(n)
     except Exception: print('FALLA', n); traceback.print_exc()
