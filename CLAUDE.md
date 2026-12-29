@@ -124,7 +124,6 @@ Por eso `bundleUrl` es propiedad de un grupo, no constante global.
 - `sizeBytes` — permite advertir *"3,9 MB, ¿continuar?"* antes de quemarle datos al usuario.
 - `minPrintCm` — límite duro de impresión, no sugerencia (ver 6.3).
 - `status` (`draft` / `live` / `retired`) — apagar un mundo sin deploy.
-- `cover` — opcional: cómo se abre la imagen. Sin este campo, puerta de dos hojas (`js/puerta.js`); `"parasol"`, acordeón de cartón (`js/parasol.js`).
 - `updatedAt` — cache-busting. Sin esto el CDN sirve el `.glb` viejo y no se entiende por qué no actualiza.
 - `schemaVersion` — presente desde el día uno para permitir migración.
 
@@ -174,18 +173,6 @@ confunde**. El matching es por features locales: dos piezas del mismo estilo
 con distinto texto son casi idénticas para el algoritmo. Cada imagen necesita
 distinta composición y distinta distribución de contraste.
 **Verificar el score del compilador de MindAR antes de mandar a imprenta.**
-
-### 6.6 Parasol de parabrisas (mundo `auto/`)
-Cartón de 130 × 60 cm: los 100 × 60 cm de la izquierda son la imagen de
-tracking y la columna derecha lleva marca y QR, siempre a la vista. El original
-para imprenta es `mundos/parasol-imprenta.pdf` (tamaño real, sin demasía).
-- **Va plano y rígido.** El tracking es planar: un parasol plegable en acordeón
-  o combado lo degrada.
-- **El parabrisas refleja** aunque el cartón sea mate, y está muy inclinado. La
-  escena acompaña el ángulo de la mirada para que no se vea solo el techo.
-- **La marca "Boya" es ficticia.** Se cambia en `tools/auto/arte.py` y en los
-  textos de `log` en `mundos/auto/auto.js`.
-- `mundo.html?ver&c=auto&seg=24` congela la historia en ese segundo.
 
 ---
 

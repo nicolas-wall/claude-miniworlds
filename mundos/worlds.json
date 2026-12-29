@@ -89,26 +89,6 @@
         0.9275,
         1.1775
       ]
-    },
-    {
-      "id": "auto-01",
-      "targetIndex": 6,
-      "title": "Acá adentro está todo bien",
-      "folder": "auto/",
-      "targetAspect": 1.666667,
-      "modelUrl": "auto.glb",
-      "sceneUrl": "auto.js",
-      "sizeBytes": 1370000,
-      "scaleMode": "relative",
-      "minPrintCm": 20,
-      "status": "live",
-      "updatedAt": "2026-12-30T00:10:00Z",
-      "imageUrl": "marcador.png",
-      "opening": [
-        0.99,
-        0.59
-      ],
-      "cover": "parasol"
     }
   ]
 }
