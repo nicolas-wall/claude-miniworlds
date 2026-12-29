@@ -1,23 +1,26 @@
-// La portada: una de las imagenes impresas se abre como puerta y muestra un vistazo del mundo que tiene adentro. Pasa de un mundo a otro; al tocarla, salta al siguiente.
-const wait = ms => new Promise(r => setTimeout(r, ms)), LEN = 5, SWAY = .24;      // el video dura 5 s y su camara se hamaca .24 radianes: la tarjeta gira igual, por eso parece una ventana
+// La portada: una de las imagenes impresas golpea, se entreabre y alguien espia desde lo oscuro. No muestra ni nombra ningun mundo: lo que hay adentro se ve recien con la camara.
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const EYES = [[[50, 40, 27]], [[33, 45, 19], [67, 45, 19]], [[40, 30, 11], [60, 30, 11], [36, 66, 14], [64, 66, 14]], [[50, 34, 20], [30, 56, 12], [70, 56, 12]]];      // [x %, y %, ancho %] de cada ojo: una mirada distinta por imagen, sin relacion con el mundo
 
-/** worlds: los que tienen vistazo. url(w, archivo). night: si afuera es de noche. first: carpeta del mundo con el que arranca. */
-export function cover({ card, name, worlds, url, night, first }) {
-  const [frame, left, right] = card.querySelectorAll('img'), video = card.querySelector('video'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, light = calm || navigator.connection?.saveData;
-  let k = Math.max(0, worlds.findIndex(w => w.folder === first + '/')), turn = 0, raf = 0, alive = true;
-  const load = src => new Promise(ok => { const i = new Image(); i.onload = i.onerror = ok; i.src = src; });
-  function sway() { const t = Math.min(LEN, video.currentTime); card.style.setProperty('--tilt', (video.paused ? 0 : -SWAY * Math.sin(2 * Math.PI * t / LEN)) + 'rad'); raf = requestAnimationFrame(sway); }
+/** worlds: los publicados. url(w, archivo). */
+export function cover({ card, name, worlds, url }) {
+  const imgs = card.querySelectorAll('img'), dark = card.querySelector('.hole'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, ask = name.textContent;
+  let k = Math.floor(Math.random() * worlds.length), turn = 0, alive = true, touched = 0;
+  const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(src); i.onerror = no; i.src = src; }), picture = w => load(url(w, 'tapa.webp')).catch(() => load(url(w, w.imageUrl))).catch(() => '');
+  const look = (x, y) => { dark.style.setProperty('--x', x); dark.style.setProperty('--y', y); };
+  const follow = e => { const r = dark.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height * .45, d = Math.max(1, Math.hypot(x, y) / 90); touched = performance.now(); look(x / 90 / d, y / 90 / d); };
   async function play() {
-    const mine = ++turn, w = worlds[k], clip = 'vistazo-' + (night() ? 'noche' : 'dia'), stop = () => !alive || mine !== turn, still = url(w, clip + '.webp');
-    card.classList.remove('open'); await Promise.all([load(url(w, 'tapa.webp')), load(still), wait(card.dataset.ready ? 650 : 0)]); if (stop()) return;
+    const mine = ++turn, stop = () => !alive || mine !== turn, src = await picture(worlds[k]); if (stop()) return;
     if (card.dataset.ready && !calm) { card.classList.add('out'); await wait(380); if (stop()) return; }
-    for (const i of [frame, left, right]) i.src = url(w, 'tapa.webp'); name.textContent = w.title; video.pause(); video.removeAttribute('src'); video.poster = still; if (!light) video.src = url(w, clip + '.mp4'); video.load();
+    imgs.forEach(i => { i.src = src; }); dark.replaceChildren(...EYES[k % EYES.length].map(([x, y, w]) => { const e = document.createElement('i'); e.style.cssText = `left:${x}%;top:${y}%;width:${w}%`; e.append(document.createElement('b')); return e; })); look(0, 0);
     card.dataset.ready = 1; card.classList.remove('out'); card.classList.add('in'); void card.offsetWidth; card.classList.remove('in'); if (calm) { card.classList.add('open'); return; }
-    await wait(1300); if (!light) await Promise.race([wait(3000), new Promise(r => video.readyState > 3 ? r() : video.addEventListener('canplaythrough', r, { once: true }))]); if (stop()) return;
-    card.classList.add('open'); video.play().catch(() => {});      // en modo ahorro el iPhone no deja: queda la foto
-    await wait(LEN * 1000 - 500); if (stop()) return; next();
+    await wait(900); if (stop()) return; card.classList.add('knock'); await wait(900); card.classList.remove('knock'); if (stop()) return; await wait(350); if (stop()) return; card.classList.add('open');
+    for (const [x, y] of [[0, 0], [-.9, .1], [.9, .1], [.2, .9], [0, 0]]) { await wait(1000); if (stop()) return; if (performance.now() - touched > 1500) look(x, y); }
+    card.classList.remove('open'); await wait(800); if (!stop()) next();
   }
   const next = () => { k = (k + 1) % worlds.length; return play(); };
-  card.onclick = next; if (!calm) sway(); play(); document.addEventListener('visibilitychange', () => { if (alive && !document.hidden && !calm) play(); });
-  return () => { alive = false; cancelAnimationFrame(raf); video.pause(); video.removeAttribute('src'); video.load(); };
+  card.onclick = async () => { const mine = ++turn; card.classList.remove('open', 'knock', 'out'); card.classList.add('slam'); name.textContent = '¡Sin espiar! Se mira con la cámara'; await wait(1500); card.classList.remove('slam'); if (!alive || mine !== turn) return; name.textContent = ask; if (calm) card.classList.add('open'); else next(); };
+  const back = () => { if (alive && !document.hidden && !calm) { card.classList.remove('open', 'knock', 'slam'); name.textContent = ask; play(); } };
+  addEventListener('pointermove', follow); addEventListener('pointerdown', follow); document.addEventListener('visibilitychange', back); play();
+  return () => { alive = false; removeEventListener('pointermove', follow); removeEventListener('pointerdown', follow); document.removeEventListener('visibilitychange', back); };
 }
