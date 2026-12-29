@@ -69,6 +69,7 @@
   <p id="intro">Cualquiera de las imágenes de MiniWorlds sirve. Se abre como una puerta, y adentro es la misma hora que afuera. Tiene sonido.</p>
   <p id="weight"></p>
   <button id="btn-start" disabled>Activar cámara</button>
+  <p><a href="mundos/creditos.html" style="color:inherit">Créditos</a></p>
 </section>
 <section class="screen" id="scr-error" hidden>
   <span class="eyebrow">Error</span>
@@ -124,7 +125,7 @@ function applyTime() {
 }
 /** Bitacora: algunos mundos cuentan que esta pasando a esta hora. */
 let told = null;
-function tell(world, again) { if (world === told && !again) return; told = world; const l = world?.log?.(now()); $('log').hidden = !l; if (l) { $('log').children[0].textContent = l.title; $('log').children[1].textContent = l.text; $('way').firstElementChild.style.width = l.way * 100 + '%'; } }
+function tell(world, again) { if (world === told && !again) return; told = world; const l = world?.log?.(now()); $('log').hidden = !l; if (l) { $('log').children[0].textContent = l.title; $('log').children[1].textContent = l.text; if (!($('way').hidden = l.way === undefined)) $('way').firstElementChild.style.width = l.way * 100 + '%'; } }
 $('slider').oninput = () => { forced = +$('slider').value; applyTime(); };
 $('btn-now').onclick = () => { forced = null; $('slider').blur(); applyTime(); };
 setInterval(() => forced === null && applyTime(), 30000);
@@ -150,13 +151,14 @@ function tick(renderer, scene, camera, items) {
 const item = w => { const i = { w, world: null, door: new Door(w.opening || [1, 1 / w.targetAspect]), group: new THREE.Group(), seen: false, loading: false }; i.group.add(i.door.group); return i; };
 const picture = (w, name) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo bajar ' + name)); i.src = asset(w, name); });
 /** Prepara los materiales sin trabar la imagen; la puerta espera cerrada. */
+const shadows = r => { r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; };
 const warm = async (renderer, world, camera) => { try { await renderer.compileAsync(world.root, camera); } catch (e) { console.warn('materiales', e); } return world; };
 function fill(i, world) { i.world = world; worlds.push(world); i.group.add(world.root); if (lite) world.lite(true); applyTime(); window.__ready = true; }
 
 /* ---------- Visor sin camara ---------- */
 async function viewer() {
   show(null); $('clock').hidden = $('fps').hidden = false; applyTime(); const w = live.find(w => w.folder === Q.get('c') + '/') || live[0], it = item(w); document.title = w.title;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); $('stage').append(renderer.domElement);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); shadows(renderer); $('stage').append(renderer.domElement);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, 1, .05, 100); scene.background = new THREE.Color(0xcfcac0); scene.add(it.group);
   const map = new THREE.Texture(await picture(w, w.imageUrl)); map.needsUpdate = true; const paper = new THREE.Mesh(new THREE.PlaneGeometry(1, 1 / w.targetAspect), new THREE.ShaderMaterial({ depthWrite: false, uniforms: { map: { value: map } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform sampler2D map; varying vec2 u; void main() { gl_FragColor = vec4(texture2D(map, u).rgb, 1.0); }' })); paper.renderOrder = -1; it.group.add(paper);
   let tx = parseFloat(Q.get('x') || 0), ty = parseFloat(Q.get('y') || 0), x = tx, y = ty; const dist = parseFloat(Q.get('d') || 0);
@@ -188,7 +190,7 @@ async function startAR() {
     const M = { NotAllowedError: ['Falta el permiso de cámara', 'Habilitá la cámara para este sitio en los ajustes del navegador y volvé a intentar.'], NotFoundError: ['No encontré una cámara', 'Este dispositivo no tiene una cámara que se pueda usar.'], NotReadableError: ['La cámara está ocupada', 'Otra app la está usando. Cerrala y volvé a intentar.'] };
     return fail(...(M[e?.name] || ['No se pudo iniciar la cámara', e?.message || 'El navegador no dio acceso a la cámara. Revisá el permiso y volvé a intentar.']));
   }
-  cam.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); const all = [...new Set(items.values())]; all.forEach(i => cam.scene.add(i.group)); show(null); $('pill').hidden = $('clock').hidden = $('fps').hidden = false; applyTime();
+  cam.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); shadows(cam.renderer); const all = [...new Set(items.values())]; all.forEach(i => cam.scene.add(i.group)); show(null); $('pill').hidden = $('clock').hidden = $('fps').hidden = false; applyTime();
   cam.renderer.setAnimationLoop(() => {
     cam.update(performance.now()); const i = items.get(cam.active);
     if (i?.world && i.door.closed && cam.locked) { i.door.open(cam.snapshot()); i.world.opening?.(); }      // se abre recien cuando el mundo esta listo y la imagen bien agarrada

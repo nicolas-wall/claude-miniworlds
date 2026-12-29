@@ -1,0 +1,186 @@
+// Mundo "El parque": un claro en la selva, detras del cerco electrificado, por donde pasa un dinosaurio distinto segun el dia y la hora. De noche salen los nocturnos y los sigue un reflector.
+// La escena esta en metros (x derecha, y arriba, -z hacia adentro) y se achica entera para entrar en la imagen.
+import * as THREE from 'three';
+const { Animal } = await import(new URL('andar.js' + new URL(import.meta.url).search, import.meta.url));
+
+const OPEN = { w: 1 - 2 * 58 / 1600, h: 1.25 - 2 * 58 / 1600 }, S = .095, GROUND = -.45, DEPTH = -.80, CERCO = -8;
+const rad = Math.PI / 180, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
+const inside = { stencilWrite: true, stencilRef: 1, stencilFuncMask: 1, stencilFunc: THREE.EqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp };
+
+// v: metros por segundo. paso: largo del paso sobre el alto de la cadera. z: por donde anda. giro: radianes por segundo. frente, atras: de la cadera al hocico y a la cola. hace, busca: que hace de frente y mientras explora
+const ESPECIES = {
+  trex: { title: 'Tyrannosaurus rex', text: 'Doce metros y unas ocho toneladas. Tenía una de las mordidas más fuertes que existieron en tierra.', v: 1.9, paso: .92, junta: .62, boca: .62, recta: .35, levanta: .05, cuello: [0, .10, .28, .22, .10], centro: .02, z: .4, giro: .40, frente: 6.2, atras: 5.6, hace: ['ruge', 'mira'], busca: ['huele', 'mira'], voz: 'rugido', peso: 1 },
+  triceratops: { title: 'Triceratops', text: 'Ocho metros de largo y un cráneo de más de dos. Comía plantas bajas y convivió con el T. rex.', v: 1.25, paso: .62, apoyo: .68, alza: .10, cuello: [0, .03, .22, .10], z: .3, giro: .42, frente: 4.2, atras: 3.6, hace: ['mira', 'sacude'], busca: ['come', 'huele'], voz: 'bufido', peso: .7 },
+  stegosaurus: { title: 'Stegosaurus', text: 'Las placas del lomo le servían para lucirse y tal vez para regular la temperatura. Se defendía con las púas de la cola.', v: 1.05, paso: .60, apoyo: .68, alza: .10, z: .3, giro: .38, frente: 4.1, atras: 3.4, hace: ['mira', 'come'], busca: ['come', 'huele'], voz: 'bufido', peso: .6 },
+  cuellolargo: { title: 'Paluxysaurus', text: 'Un gigante de cuello largo, de unos diecisiete metros. Alcanzaba las copas de los árboles casi sin moverse del lugar.', v: 1.45, paso: .58, apoyo: .70, alza: .09, z: -2.6, giro: 0.26, frente: 7.4, atras: 8.2, hace: ['mira', 'ramonea'], busca: ['ramonea', 'mira'], voz: 'canto', peso: 1 },
+  pachy: { title: 'Pachycephalosaurus', text: 'El hueso de la cabeza tenía más de veinte centímetros de espesor. Se cree que lo usaban para pelear entre ellos.', v: 1.5, paso: 1.0, junta: .7, n: 2, z: 1.6, giro: 1.0, frente: 1.8, atras: 2.6, hace: ['mira', 'sacude'], busca: ['huele', 'come'], voz: 'llamado', peso: .3 },
+  troodon: { title: 'Troodon', text: 'Medía poco más de dos metros y tenía los ojos enormes, buenos para cazar con poca luz. Su cerebro era de los más grandes para su tamaño.', v: 1.5, paso: 1.15, junta: .6, boca: .25, n: 3, escala: 1.35, z: 3.1, giro: 1.7, frente: 1.6, atras: 1.5, hace: ['mira', 'llama'], busca: ['huele', 'mira'], voz: 'chillido', peso: .1 },
+  dilophosaurus: { title: 'Dilophosaurus', text: 'Más de seis metros de largo y dos crestas de hueso en la cabeza. En la realidad no escupía veneno.', v: 1.6, paso: 1.0, junta: .6, boca: .50, escala: 1.12, z: 1.6, giro: .85, frente: 3., atras: 4., hace: ['llama', 'mira'], busca: ['huele', 'mira'], voz: 'llamado', peso: .3 },
+};
+// Domingo a sabado: [de dia, al amanecer y al atardecer, de noche]
+const SEMANA = [['cuellolargo', 'trex', 'troodon'], ['triceratops', 'trex', 'troodon'], ['stegosaurus', 'cuellolargo', 'dilophosaurus'], ['cuellolargo', 'triceratops', 'troodon'], ['pachy', 'trex', 'dilophosaurus'], ['triceratops', 'cuellolargo', 'troodon'], ['trex', 'stegosaurus', 'dilophosaurus']];
+/** Quien anda por el claro. alt: altura del sol en grados. */
+export const quien = (date, alt) => SEMANA[date.getDay()][alt > 14 ? 0 : alt > -5 ? 1 : 2];
+
+const LOOK = {      // [noche, atardecer, dia], en luz lineal
+  sun: [[.16, .24, .46], [2.15, 1.16, .58], [2.55, 2.30, 1.90]], amb: [[.030, .048, .105], [.32, .34, .48], [.52, .62, .74]], suelo: [[.012, .016, .022], [.16, .11, .07], [.20, .19, .12]], card: [[.050, .078, .150], [.92, .70, .52], [1.12, 1.10, .96]],
+  top: [[.004, .010, .040], [.12, .11, .27], [.09, .26, .66]], hor: [[.016, .032, .078], [.92, .36, .13], [.55, .70, .82]], light: [[.20, .27, .42], [1, .80, .64], [1, 1, 1]],
+};
+const OUTPUT = 'vec3 screen(vec3 c) { c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14); return pow(clamp(c, 0.0, 1.0), vec3(0.4545)); }';
+const HAZE = 'uniform vec3 hor; uniform float haze; vec3 air(vec3 c, float z) { return mix(c, hor, haze * smoothstep(0.7, 3.4, -z)); }';
+const height = (x, z) => .05 * Math.sin(x * .5 + 1) * Math.sin(z * .43) + .03 * Math.sin(x * 1.7 - z * 1.3) - .09 * Math.max(0, 1 - (z / 3) ** 2) - 1.75 * smooth(3.4, 8.8, z);
+
+export async function create({ gltf, model, texture, sound }) {
+  const root = new THREE.Group(), land = new THREE.Group(); root.add(land); land.position.set(0, GROUND, DEPTH); land.scale.setScalar(S);
+  const C = () => ({ value: new THREE.Color() }), F = (v = 0) => ({ value: v }), INV = { value: new THREE.Matrix4() }, RV = { value: new THREE.Matrix3() };
+  const U = { hor: C(), top: C(), card: C(), haze: F(.4), lamps: F(), spotOn: F(), spot: { value: new THREE.Vector3() }, time: F(), night: F(), dusk: F(), INV, RV };
+  const put = (g, m, order, parent = land) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; parent.add(o); return o; };
+
+  // ───────── luces: sol o luna con sombra; las lamparas del cerco y el reflector van en el shader
+  const sun = new THREE.DirectionalLight(0xffffff, 1), sky = new THREE.HemisphereLight(0xffffff, 0x444433, 1), aim = new THREE.Object3D(), at = new THREE.Vector3(); land.add(aim); root.add(sun, sky); sun.target = aim; sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 3; aim.position.set(0, 1, 0); sky.position.set(0, 1, 0);
+  /** Recorta el material al portal y le suma las luces del parque, la bruma y el tono. */
+  function dress(m, { wind = 0, frag = '', head = '', lampK = 1, extra = {} } = {}) {
+    Object.assign(m, inside); m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, U, extra);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 INV; uniform float time; varying vec3 vR;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${wind ? `{ vec4 o = vec4(0.0, 0.0, 0.0, 1.0);\n#ifdef USE_INSTANCING\no = instanceMatrix * o;\n#endif\nfloat k = position.y * position.y * ${wind.toFixed(3)}; transformed.x += k * sin(time * 1.4 + o.x * 0.7); transformed.z += k * 0.6 * cos(time * 1.9 + o.x * 1.1 + o.z); }` : ''}`)
+        .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 g = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\ng = instanceMatrix * g;\n#endif\nvR = (INV * modelMatrix * g).xyz; }');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+          uniform mat3 RV; uniform float lamps, spotOn, time; uniform vec3 spot; varying vec3 vR; ${OUTPUT} ${HAZE} ${head}
+          vec3 parque(vec3 n) { vec3 q = (vR - vec3(0.0, ${GROUND.toFixed(3)}, ${DEPTH.toFixed(3)})) / ${S.toFixed(4)}, l = vec3((floor(q.x / 6.0 + 0.5)) * 6.0, 4.2, ${(CERCO + .5).toFixed(2)}) - q; float d2 = dot(l, l); vec3 c = vec3(1.0, 0.56, 0.22) * lamps * 7.0 * max(dot(n, RV * normalize(l)), 0.0) / (3.0 + d2);
+            vec3 e = vec3(-7.5, 7.5, 10.0), r = e - q, a = normalize(spot - e); float k = dot(-normalize(r), a); return c + vec3(0.86, 0.93, 1.0) * spotOn * 1.8 * smoothstep(0.945, 0.985, k) * (max(dot(n, RV * normalize(r)), 0.0) + 0.04); }`)
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vR.z > -0.004) discard;').replace('#include <map_fragment>', frag || '#include <map_fragment>')
+        .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * parque(normal) * ${lampK.toFixed(2)};\n#include <opaque_fragment>`).replace('#include <tonemapping_fragment>', 'gl_FragColor = vec4(screen(air(gl_FragColor.rgb, vR.z)), 1.0);').replace('#include <colorspace_fragment>', '');
+    }; m.customProgramCacheKey = () => wind + frag + head + lampK; return m;
+  }
+
+  // ───────── cielo
+  put(new THREE.SphereGeometry(16, 40, 20), new THREE.ShaderMaterial({ ...inside, side: THREE.DoubleSide, depthWrite: false, depthTest: false, uniforms: U, vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 top, hor; uniform float night, dusk, time; varying vec3 p; ${OUTPUT} float h1(vec2 q) { q = fract(q * vec2(0.1031, 0.1030)); q += dot(q, q.yx + 33.33); return fract((q.x + q.y) * q.x); } float ns(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + 1.0), f.x), f.y); }
+      void main() { vec3 d = normalize(p); float e = max(d.y, 0.0); vec2 a = vec2(degrees(atan(d.x, -d.z)), degrees(asin(clamp(d.y, -1.0, 1.0)))); vec3 c = mix(hor, top, pow(smoothstep(0.0, 0.60, e), 0.7)); vec2 q = vec2(a.x * 0.07 + time * 0.006, a.y * 0.17); float n = ns(q) * 0.5 + ns(q * 2.1 + 3.0) * 0.27 + ns(q * 4.4) * 0.15 + ns(q * 9.0) * 0.08;
+        c = mix(c, mix(mix(vec3(0.92, 0.94, 0.96), vec3(1.0, 0.36, 0.16), dusk), vec3(0.03, 0.045, 0.085), night), smoothstep(0.42, 0.78, n) * 0.75); vec2 k = a * 1.1, i = floor(k), f = fract(k) - 0.5; float r = h1(i); c += night * step(0.82, r) * smoothstep(0.10, 0.0, length(f - (vec2(h1(i + 7.0), h1(i + 13.0)) - 0.5) * 0.7)) * (0.5 + 0.8 * h1(i + 3.0)) * smoothstep(0.6, 0.4, n) * (0.8 + 0.2 * sin(time * 2.0 + r * 40.0));
+        gl_FragColor = vec4(screen(c), 1.0); }` }), 1, root);
+
+  // ───────── la selva: tres capas horneadas, con la luz de las lamparas aparte
+  const pics = Object.fromEntries(await Promise.all(['selva-a', 'selva-b', 'selva-c', 'luz-a', 'luz-b', 'luz-c', 'barro', 'hojarasca'].map(async n => { const t = await texture(n + '.webp'), card = /-/.test(n); t.wrapS = card ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping; t.wrapT = card ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return [n, t]; })));
+  for (const [n, z, alto, w, order, down] of [['c', -19, 18, 90, 2, .6], ['b', -13, 12, 66, 3, .5], ['a', -10, 5, 54, 5, .35]]) {
+    const g = new THREE.PlaneGeometry(w, alto).translate(n === 'b' ? 3 : 0, alto / 2 - down, z), uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setX(i, p.getX(i) / 40 + .5);
+    put(g, new THREE.ShaderMaterial({ ...inside, side: THREE.DoubleSide, transparent: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...U, map: { value: pics['selva-' + n] }, luz: { value: pics['luz-' + n] } },
+      vertexShader: 'uniform mat4 INV; varying vec2 v; varying vec3 vR; void main() { v = uv; vec4 g = modelMatrix * vec4(position, 1.0); vR = (INV * g).xyz; gl_Position = projectionMatrix * viewMatrix * g; }',
+      fragmentShader: `uniform sampler2D map, luz; uniform vec3 card; uniform float lamps, time; varying vec2 v; varying vec3 vR; ${OUTPUT} ${HAZE} void main() { if (vR.z > -0.004) discard; vec2 q = v + vec2(sin(time * 0.9 + v.x * 60.0) + 0.6 * sin(time * 1.7 + v.x * 140.0), 0.0) * 0.00035 * v.y; vec4 t = texture2D(map, q); if (t.a < 0.01) discard; vec3 a = pow(t.rgb, vec3(2.2)); vec3 c = a * card + (a * 1.6 + 0.02) * vec3(1.0, 0.55, 0.20) * pow(texture2D(luz, q).r, 1.5) * 7.0 * lamps; gl_FragColor = vec4(screen(air(c, vR.z)), smoothstep(0.15, 0.85, t.a)); }` }), order);
+  }
+
+  // ───────── suelo: hojarasca, y barro en el sendero
+  const gp = [], gi = [], NX = 90, NZ = 60; for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { const x = lerp(-26, 26, i / NX), z = lerp(10, -12.5, j / NZ); gp.push(x, height(x, z), z); } for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; gi.push(a, a + 1, b, a + 1, b + 1, b); }
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setIndex(gi); gg.computeVertexNormals();
+  put(gg, dress(new THREE.MeshLambertMaterial(), { extra: { barro: { value: pics.barro }, hoja: { value: pics.hojarasca } }, head: 'uniform sampler2D barro, hoja;', frag: `vec2 q = (vR.xz - vec2(0.0, ${DEPTH.toFixed(3)})) / ${S.toFixed(4)}; vec3 m1 = texture2D(barro, q / 3.7).rgb, m2 = texture2D(hoja, q / 3.1).rgb, m3 = texture2D(barro, q.yx / 9.3 + 0.3).rgb; float bar = smoothstep(0.35, 0.75, (3.3 + 0.5 * sin(q.x * 0.37 + 1.0) - abs(q.y - 0.3)) / 2.6 + (m3.r + texture2D(barro, q / 23.0).r - 0.75) * 1.8 + (dot(m2, vec3(0.6)) - 0.5) * 0.8); vec3 mm = pow(mix(m2, m1, bar), vec3(2.2)) * (0.45 + 0.9 * m3.g); diffuseColor.rgb = mm * mix(vec3(0.44, 0.42, 0.34), vec3(0.46, 0.50, 0.47), bar);` }), 4).receiveShadow = true;
+
+  // ───────── plantas, piedras y el tronco caido
+  let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, U2 = (a, b) => a + (b - a) * rnd(), pieces = {}; gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse(o => { if (!o.isMesh) return; let n = o; while (n && !/^(helecho|hoja|pasto|ancha|piedra|tronco)/.test(n.name)) n = n.parent; const k = n?.name.match(/^[a-z]+\d?/)[0]; if (k) (pieces[k] ??= []).push([o.geometry.clone().applyMatrix4(o.matrixWorld), o.material]); });
+  const herbs = [], mats = new Map(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), eu = new THREE.Euler(), one = new THREE.Vector3();
+  const leaf = m => { if (!mats.has(m)) { const solid = !m.alphaTest && !m.transparent, n = new THREE.MeshLambertMaterial({ map: m.map, side: solid ? THREE.FrontSide : THREE.DoubleSide, alphaTest: solid ? 0 : .42 }); if (n.map) n.map.anisotropy = 4; mats.set(m, dress(n, { wind: solid ? 0 : .05, lampK: .8 })); } return mats.get(m); };
+  function sow(names, spots) {
+    spots = spots.map(([x, z, k, ...r]) => [x, z, z > 2.5 && k < 1.2 ? k * lerp(.45, 1, smooth(2.5, 6, Math.abs(x))) : k, ...r]);      // adelante y al medio, bajas: que no tapen al animal
+    const L = names.map(() => []); spots.map(s => [rnd(), s]).sort((a, b) => a[0] - b[0]).forEach(([, s]) => L[Math.floor(rnd() * names.length)].push(s));
+    names.forEach((n, k) => { for (const [g, m] of L[k].length ? pieces[n] || [] : []) { const o = new THREE.InstancedMesh(g, leaf(m), L[k].length); o.frustumCulled = false; o.renderOrder = 6; o.receiveShadow = true; L[k].forEach(([x, z, h, y = 0], i) => { m4.compose(at.set(x, height(x, z) + y, z), q4.setFromEuler(eu.set(Math.sin(i * 7.1) * .1, i * 2.4, Math.cos(i * 5.3) * .1)), one.setScalar(h)); o.setMatrixAt(i, m4); }); o.full = o.count; if (/^(helecho|hoja|pasto)/.test(n)) herbs.push(o); land.add(o); } });
+  }
+  const strip = (n, a, b, h0, h1, w = 11) => Array.from({ length: n }, () => [U2(-w, w), U2(a, b), U2(h0, h1)]);
+  sow(['helecho0', 'helecho1'], [...strip(34, -7.6, -4.4, .5, 1.0), ...strip(46, 3.7, 8.2, .45, .95, 7)]); sow(['hoja0', 'hoja1'], [...strip(26, -7.4, -4.3, .4, .9), ...strip(40, 3.9, 8.2, .35, .75, 7)]); sow(['pasto0', 'pasto1'], [...strip(330, 2.6, 8.3, .22, .55, 7), ...strip(100, -7.4, -3.0, .18, .45)]);
+  sow(['ancha'], [[-6.4, 6.2, 1.9], [6.3, 5.4, 1.7], [-7.6, 3.9, 2.4], [7.4, 3.4, 2.1], [-9.5, -5.5, 2.6], [9.4, -6, 2.8], [4.6, -7, 1.7]]); sow(['piedra0', 'piedra1'], [[-4.6, 4.3, .55, -.1], [3.4, 5.2, .42, -.08], [-7.2, -4.2, .9, -.2], [-5.9, -4.6, .5, -.1], [5.4, -4.2, .5, -.1], [1.2, -5.4, .4, -.08], [-1.7, 6.6, .3, -.05]]); sow(['tronco'], [[7.2, -5.2, 1.0, -.12]]);
+
+  // ───────── el cerco electrificado
+  const steel = dress(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: .42, metalness: .35 }), { lampK: 1.3 }), stone = dress(new THREE.MeshLambertMaterial({ color: 0x7d7972 })), black = dress(new THREE.MeshLambertMaterial({ color: 0x15161a })), glass = new THREE.ShaderMaterial({ ...inside, uniforms: U, vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float lamps; void main() { gl_FragColor = vec4(mix(vec3(0.62, 0.58, 0.50), vec3(1.0, 0.93, 0.74), clamp(lamps * 1.5, 0.0, 1.0)), 1.0); }' });
+  const join = L => { const P = [], N = [], I = []; for (const g of L) { const o = P.length / 3; for (const x of g.attributes.position.array) P.push(x); for (const x of g.attributes.normal.array) N.push(x); for (const i of g.index.array) I.push(i + o); } const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); r.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); r.setIndex(I); return r; }, box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), B = { p: [], k: [], c: [], l: [] }, vec = (x, y, z) => new THREE.Vector3(x, y, z);
+  for (let x = -24; x <= 24; x += 6) { B.p.push(box(.34, 4.9, .42, x, 2.2, CERCO)); B.k.push(box(.44, .16, .52, x, 4.72, CERCO)); B.l.push(box(.18, .30, .16, x, 4.42, CERCO + .27)); for (let k = 0; k < 9; k++) { const y = .45 + k * .44, z = CERCO + .34; B.k.push(box(.12, .10, .12, x, y, CERCO + .27)); if (x < 24) B.c.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(vec(x, y, z), vec(x + 3, y - .18, z), vec(x + 6, y, z)), 6, .017, 4)); } }
+  for (const [k, m] of [['p', stone], ['k', black], ['c', steel], ['l', glass]]) put(join(B[k]), m, 7);
+  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 256; const g2 = cv.getContext('2d'); g2.fillStyle = '#e0a21a'; g2.fillRect(0, 0, 384, 256); g2.strokeStyle = g2.fillStyle = '#14120e'; g2.lineWidth = 9; g2.strokeRect(12, 12, 360, 232); g2.textAlign = 'center'; g2.font = '900 66px Arial'; g2.fillText('PELIGRO', 192, 92); g2.font = '700 25px Arial'; g2.fillText('CERCO ELECTRIFICADO', 192, 140); g2.font = '900 40px Arial'; g2.fillText('10.000 VOLTIOS', 192, 200);
+  const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 4; put(new THREE.PlaneGeometry(1.5, 1).translate(3, 2.3, CERCO + .42), dress(new THREE.MeshLambertMaterial({ map: ct })), 8);
+  const gl = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1)), lampAt = []; for (let x = -24; x <= 24; x += 6) lampAt.push(x, 4.42, CERCO + .5); gl.setAttribute('o', new THREE.InstancedBufferAttribute(new Float32Array(lampAt), 3)); gl.instanceCount = lampAt.length / 3;
+  put(gl, new THREE.ShaderMaterial({ ...inside, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: U, vertexShader: 'attribute vec3 o; varying vec2 v; void main() { v = position.xy; vec4 m = modelViewMatrix * vec4(o, 1.0); m.xy += position.xy * 3.4 * length(modelViewMatrix[0].xyz); gl_Position = projectionMatrix * m; }', fragmentShader: 'uniform float lamps; varying vec2 v; void main() { float d = length(v) * 2.0; gl_FragColor = vec4(vec3(1.0, 0.62, 0.30) * lamps * (exp(-d * 9.0) * 0.9 + exp(-d * 3.4) * 0.22) * smoothstep(1.0, 0.4, d), 1.0); }' }), 12);
+
+  // ───────── mascara del portal y canto del papel
+  const mask = new THREE.Mesh(new THREE.PlaneGeometry(OPEN.w, OPEN.h), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp })); mask.renderOrder = 0; mask.frustumCulled = false; const tmp = new THREE.Matrix4();
+  mask.onBeforeRender = (r, s, cam) => { INV.value.copy(root.matrixWorld).invert(); RV.value.setFromMatrix4(tmp.multiplyMatrices(cam.matrixWorldInverse, root.matrixWorld)).multiplyScalar(1 / Math.cbrt(Math.abs(tmp.determinant()))); }; root.add(mask);
+  const W = OPEN.w / 2, HH = OPEN.h / 2, E = -.045, rim = new THREE.BufferGeometry(), P = [], Q = [], paper = { value: new THREE.Color(1, 1, 1) };
+  for (const [a, b, s] of [[[-W, -HH], [-W, HH], .55], [[W, HH], [W, -HH], .95], [[-W, HH], [W, HH], .40], [[W, -HH], [-W, -HH], 1]]) { P.push(...a, 0, ...b, 0, ...b, E, ...a, 0, ...b, E, ...a, E); Q.push(s, 1, s, 1, s, 0, s, 1, s, 0, s, 0); }
+  rim.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); rim.setAttribute('t', new THREE.Float32BufferAttribute(Q, 2));
+  put(rim, new THREE.ShaderMaterial({ ...inside, side: THREE.DoubleSide, uniforms: { light: paper }, vertexShader: 'attribute vec2 t; varying vec2 v; void main() { v = t; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform vec3 light; varying vec2 v; void main() { gl_FragColor = vec4(vec3(0.93, 0.90, 0.84) * mix(vec3(0.75), light, 0.6) * v.x * mix(0.35, 1.0, v.y), 1.0); }' }), 14, root);
+
+  // ───────── los dinosaurios: se baja solo el que toca
+  const got = {}; let who = '', herd = [], play = null, first = true;
+  const fetchDino = n => got[n] ??= model(n + '.glb').then(g => { let k; g.scene.traverse(o => { if (o.isSkinnedMesh) k = o; }); const m = k.material; for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = 4; k.geometry.computeBoundingBox(); const b = k.geometry.boundingBox; return { mesh: k, len: b.max.z - b.min.z, mat: dress(new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, normalScale: new THREE.Vector2(1.15, 1.15), roughness: .66, side: THREE.DoubleSide }), { lampK: 1.1 }) }; }).catch(e => { delete got[n]; throw e; });
+  function cast(n, { mesh, mat, len }) {
+    for (const h of herd) land.remove(h.g); who = n; const e = ESPECIES[n], N = e.n || 1;
+    herd = Array.from({ length: N }, (_, i) => { const a = new Animal(mesh, mat, e), g = new THREE.Group(), size = (e.escala || 1) * [1, .9, .95][i]; a.mesh.renderOrder = 9; g.add(a.mesh); land.add(g); g.scale.setScalar(size); return { a, g, i, size, len: len * size, x: 0, z: 0, dir: 0, v: 0, w: 0, scan: 0, next: 0 }; }); enter(1);
+  }
+  const pick = L => L[Math.floor(Math.random() * L.length)], rnd2 = (a, b) => a + (b - a) * Math.random(), wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+  // el paseo: entra por un costado, se acerca, mira al que esta afuera, explora el claro y se va. Cada visita sale distinta
+  function enter(d) {
+    const e = ESPECIES[who], N = herd.length, out = Math.random() < .6 ? d : -d; play = { d, t: 0, gone: 0 };
+    for (const h of herd) {
+      const L = h.len, k = h.i, big = L > 6, z = e.z - k * .9, go = (x, z, q = 1) => ['va', x, z, q], S1 = go((k - (N - 1) / 2) * 2.4 - d * (big ? 1.1 : .4), z + (big ? -.4 : .5) + k % 2 * .8), spot = side => go(side * (who === 'cuellolargo' ? rnd2(-.4, .5) : L > 10 ? rnd2(1.3, 2) : big ? rnd2(1, 2) : rnd2(1.6, 3)) + (k - (N - 1) / 2) * 1.6, e.z + rnd2(big ? -1.6 : -2.6, big ? .3 : 1), pick(big ? [.8, 1] : [.8, 1, 1.6]));
+      h.x = -d * ((first ? 3.4 : 5.4) + L * .5 + k * 2.2); h.z = z; h.dir = d * Math.PI / 2; h.v = e.v; h.w = 0; h.n = 0; h.t = 0; h.said = false;
+      const show = first ? e.hace[k && N > 1 ? 1 : 0] : pick(e.hace), meet = [S1, ['cara', rnd2(-.35, .35)], [show, rnd2(4, 5)]], roam = side => [spot(side), ['rumbo', -side * rnd2(.7, 1.7)], [pick(e.busca), rnd2(3, 4.5)]];
+      h.plan = who === 'pachy' ? [go(k ? -2.5 : 2.5, 1.3), ['rumbo', k ? Math.PI / 2 : -Math.PI / 2], ['topa', 6], ['cara', k ? .3 : -.3], ['mira', 3], ...roam(k ? -1 : 1)] : N > 2 ? [...meet, ...roam(pick([-1, 1])), ...roam(pick([-1, 1])), ['cara', 0], ['mira', rnd2(2, 3)]] : [...meet, ...roam(d), ...(Math.random() < .6 ? [['cara', rnd2(-.5, .5)], [pick(e.hace), 3.8]] : roam(-d))];
+      h.plan.push(['sale', out * (6.6 + L * .7), e.z + rnd2(-1, .4) - k * .6, big ? 1 : 1.3]);
+    } first = false;
+  }
+  /** Hasta donde puede girar sin meter la cola en el cerco ni la cabeza en el papel. */
+  function limit(dir, h, e) { const f = e.frente * h.size, b = e.atras * h.size, c = clamp(Math.cos(dir), -Math.min(1, (h.z + 7.2) / f, (7.4 - h.z) / b), Math.min(1, (h.z + 7.2) / b, (7.4 - h.z) / f)); return Math.sign(Math.sin(dir) || 1) * Math.acos(c); }
+  function walk(dt, t, eye) {
+    const p = play, e = ESPECIES[who], ex = eye.x / S, ey = (eye.y - GROUND) / S, ez = (eye.z - DEPTH) / S; if (!dt) return;
+    if (herd.every(h => h.n >= h.plan.length)) { p.gone += dt; if (p.gone > 1) return enter(Math.random() < .5 ? 1 : -1); }
+    for (const h of herd) {
+      const a = h.a, st = h.plan[h.n] || ['afuera'], [what, A, B, Q = 1] = st, view = Math.atan2(ex - h.x, ez - h.z), next = () => { h.n++; h.t = 0; h.said = false; }; h.t += dt; let want = 0, spin = 0, look = 0, nod = 0, low = 0, open = .06 + .05 * Math.sin(t * .9 + h.i), tilt = 0, lunge = 0;
+      const steer = to => { const err = wrap(limit(to, h, e) - h.dir); spin = clamp(err * 1.8, -e.giro, e.giro); return Math.abs(err); };
+      // cada tanto cambia el punto que le llama la atencion
+      if ((h.next -= dt) < 0) { h.next = rnd2(1.1, 3.2) * (h.len > 6 ? 1.3 : .8); h.scan = Math.random() < .35 ? 0 : rnd2(-.65, .65); h.lean = rnd2(-.28, .28); }
+      if (what === 'va' || what === 'sale') {
+        let dx = A - h.x, dz = B - h.z; const far = Math.hypot(dx, dz); for (const o of herd) if (o !== h) { const ax = h.x - o.x, az = h.z - o.z, q = Math.hypot(ax, az) || 1, r = h.len * 1.05; if (q < r) { dx += ax / q * (r - q) * 2; dz += az / q * (r - q) * 2; } }
+        const err = steer(Math.atan2(dx, dz)), near = h.len > 6 ? .7 : .35; want = e.v * Q * (err > 1.2 ? .18 : lerp(1, .5, err / 1.2)); if (what === 'va') want = Math.min(want, e.v * (.25 + far * .45));
+        look = h.scan * .7; if (far < near || h.t > 16 || what === 'va' && far < 2.2 && err > 1.7) next(); if (what === 'sale' && Math.abs(h.x) > Math.abs(A) - .5) h.n = h.plan.length;
+      } else if (what === 'cara' || what === 'rumbo') { const err = steer(what === 'cara' ? view + A : A); if (what === 'cara') look = clamp(wrap(view - h.dir), -1.1, 1.1) * .8; if (err < .12 || h.t > 12) next(); }
+      else if (what !== 'afuera') {
+        // quieto, haciendo lo suyo; si el que mira se corre, lo sigue con la cabeza y despues con el cuerpo
+        const u = h.t, on = smooth(0, .9, u) * smooth(A, A - .9, u), eyes = wrap(view - h.dir), face = clamp(eyes, -1.2, 1.2), hp = a.axis.at(-1).p, up = clamp(Math.atan2(ey - hp.y * h.size, Math.hypot(ex - h.x, ez - h.z) - hp.z * h.size), -.4, .5);
+        if (what === 'come') { low = on * (.88 + .12 * Math.sin(u * 1.9)); look = .30 * Math.sin(u * .8); open += .10 * on * (.5 + .5 * Math.sin(u * 7)); }
+        else if (what === 'huele') { low = on * (.62 + .10 * Math.sin(u * 2.3)); look = .55 * Math.sin(u * 1.15); nod = .05 * Math.sin(u * 9) * on; }
+        else if (what === 'ramonea') { nod = on * (.22 + .10 * Math.sin(u * 1.1)); look = h.scan; open += .12 * on * (.5 + .5 * Math.sin(u * 5)); }
+        else if (what === 'topa') { const c = u % 2, hit = smooth(.7, 1, c) * smooth(1.6, 1.05, c); steer(h.i ? Math.PI / 2 : -Math.PI / 2); low = on * .34; lunge = on * (hit * .62 - smooth(.1, .6, c) * smooth(1, .7, c) * .25) * h.a.height; if (c > 1 && c - dt <= 1 && !h.i) thump(h.x - 2, e, 2.2); }
+        else { look = face; nod = up * .7 * on; tilt = (h.lean || 0) * on * (h.len < 7 ? 1 : .4); if (Math.abs(eyes) > .75) steer(view); }
+        if (what === 'sacude') { look += .32 * Math.sin(u * 8.5) * smooth(.8, 1.3, u) * smooth(3, 2.2, u); tilt += .18 * Math.sin(u * 8.5 + 1) * smooth(.8, 1.3, u) * smooth(3, 2.2, u); }
+        if (what === 'ruge' || what === 'llama') { const q = u - .9, r = smooth(0, .5, q) * smooth(3.1, 2.3, q); open = Math.max(open, r * (.92 + .08 * Math.sin(q * 31))); nod += .26 * r + .02 * Math.sin(q * 27) * r; look = look * (1 - .25 * r) + .14 * Math.sin(q * 2.6) * r; tilt *= 1 - r; lunge = r * .10 * a.height; }
+        if (!h.said && u > .8) { h.said = true; if (!h.i || what === 'llama') speak(e, what); } if (u > A) next();
+      }
+      h.v += clamp(want - h.v, -dt * e.v * .9, dt * e.v * .7); h.w += clamp(spin - h.w, -dt * e.giro * 2.4, dt * e.giro * 2.4); h.dir = wrap(h.dir + h.w * dt); h.x += Math.sin(h.dir) * h.v * dt; h.z += Math.cos(h.dir) * h.v * dt;
+      h.g.position.set(h.x, height(h.x, h.z), h.z); h.g.rotation.y = h.dir; const q = 1 - Math.exp(-dt * (h.len > 6 ? 2.4 : 5)), ease = (k, to, r = 1) => { a[k] += (to - a[k]) * Math.min(1, q * r); };
+      ease('look', look); ease('nod', nod, 1.8); ease('low', low, .8); ease('tilt', tilt); ease('open', open, 3); a.lunge += (lunge - a.lunge) * Math.min(1, dt * 14); ease('turn', clamp(h.w / e.giro, -1, 1) * .30, .8);
+      if (a.step(dt, t, h.v / h.size, h.w) && Math.abs(h.x) < 9) thump(h.x, e);
+    }
+    const c = herd.reduce((s, h) => [s[0] + (h.x + Math.sin(h.dir) * h.len * .16) / herd.length, s[1] + h.z / herd.length], [0, 0]); U.spot.value.lerp(at.set(clamp(c[0], -7, 7), Math.min(2.6, herd[0].len * .16), c[1]), 1 - Math.exp(-dt * 1.8));
+  }
+
+  // ───────── sonido
+  let bits = null, tracks = null, audible = false; const any = (a, b) => a + (b - a) * Math.random(), CUE = /*cues*/{"dia": [0.2, 14.2], "noche": [14.7, 26.7], "paso": [0.2, 1.23], "rugido": [1.6, 5.63], "bufido": [7.4, 2.61], "canto": [10.18, 6.03], "llamado": [16.38, 3.08], "chillido": [19.63, 2.01], "puerta": [21.81, 4.23]}/*fin*/, say = (k, gain, pan = 0, rate = 1) => bits && CUE[k] && sound.shot(bits, ...CUE[k], { gain, pan, rate });
+  const heard = !sound || !CUE.dia ? Promise.resolve() : Promise.all([sound.load('fondo.mp3'), sound.load('sonidos.mp3')]).then(([m, s]) => { if (!m) return; tracks = { dia: sound.loop(m, ...CUE.dia), noche: sound.loop(m, ...CUE.noche) }; bits = s; mix(); }).catch(e => console.error('sonido', e));
+  const mix = () => { if (tracks) { tracks.dia(.34 * (1 - U.night.value)); tracks.noche(.34 * U.night.value); } }, thump = (x, e, k = 1) => audible && say('paso', k * e.peso * any(.55, .8), x / 9, lerp(1.7, .85, e.peso) * any(.93, 1.07)), speak = (e, act) => audible && say(e.voz, { ruge: .95, llama: .9, sacude: .7, mira: .45 }[act] ?? .3, 0, any(.95, 1.05));
+
+  // ───────── hora y dia
+  let asked = 0; const col = (u, k, w) => u.setRGB(...[0, 1, 2].map(i => LOOK[k][0][i] * w[0] + LOOK[k][1][i] * w[1] + LOOK[k][2][i] * w[2]), THREE.LinearSRGBColorSpace);
+  async function setSun(alt, date = new Date()) {
+    const mine = ++asked, n = quien(date, alt); if (n !== who) { const d = await fetchDino(n); if (mine !== asked) return; if (n !== who) cast(n, d); }
+    const d = smooth(4, 24, alt), nt = 1 - smooth(-9, 0, alt), w = [nt, (1 - d) * (1 - nt), d * (1 - nt)]; for (const k of ['top', 'hor', 'card']) col(U[k].value, k, w); col(sun.color, 'sun', w); sun.intensity = Math.PI * .62; col(sky.color, 'amb', w); col(sky.groundColor, 'suelo', w); sky.intensity = Math.PI * .72; paper.value.setRGB(...[0, 1, 2].map(i => LOOK.light[0][i] * w[0] + LOOK.light[1][i] * w[1] + LOOK.light[2][i] * w[2]));
+    U.night.value = nt; U.dusk.value = w[1]; U.lamps.value = smooth(9, -4, alt); U.spotOn.value = smooth(-3, -8, alt); U.haze.value = lerp(.13, .20, w[1]);
+    const el = lerp(lerp(20, 50, smooth(0, 45, alt)), 46, nt) * rad, az = lerp(lerp(-62, -36, d), 38, nt) * rad; sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(2.2).add(at.set(0, GROUND, DEPTH)); mix();
+  }
+
+  let last = null, size = 0, slow = false, odd = false; const sc = new THREE.Vector3();
+  function update(t, eye, door = 1) {
+    const dt = last === null ? 0 : clamp(t - last, 0, .1); last = t; U.time.value = t; if (slow) sun.shadow.needsUpdate = (odd = !odd); audible = door > .3; if (play) walk(dt, t, eye);
+    // la camara de la sombra tiene que crecer con la imagen
+    const k = root.getWorldScale(sc).x; if (!size || Math.abs(k / size - 1) > .01) { size = k; const c = sun.shadow.camera; c.left = -1.15 * k; c.right = 1.15 * k; c.top = k; c.bottom = -.75 * k; c.near = .5 * k; c.far = 4.5 * k; c.updateProjectionMatrix(); sun.shadow.normalBias = .0035 * k; sun.shadow.bias = -.0012; }
+  }
+  const log = () => who ? { title: ESPECIES[who].title, text: ESPECIES[who].text } : null;
+  return { root, setSun, update, heard, light: paper.value, log, opening() { first = true; if (herd.length) enter(1); say('puerta', .9); }, lite(on) { slow = on; sun.shadow.autoUpdate = !on; for (const o of herbs) o.count = on ? Math.ceil(o.full / 2) : o.full; } };
+}

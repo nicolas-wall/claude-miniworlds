@@ -70,6 +70,25 @@
         0.9275,
         1.1775
       ]
+    },
+    {
+      "id": "dinos-01",
+      "targetIndex": 5,
+      "title": "El parque",
+      "folder": "dinos/",
+      "targetAspect": 0.8,
+      "modelUrl": "plantas.glb",
+      "sceneUrl": "dinos.js",
+      "sizeBytes": 3110000,
+      "scaleMode": "relative",
+      "minPrintCm": 12,
+      "status": "live",
+      "updatedAt": "2026-12-29T20:00:00Z",
+      "imageUrl": "marcador.png",
+      "opening": [
+        0.9275,
+        1.1775
+      ]
     }
   ]
 }
