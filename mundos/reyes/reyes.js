@@ -27,28 +27,32 @@ const CUE = /*cues*/{"viento": [0.2, 12.2], "grillos": [12.7, 18.7], "marcha": [
 
 /** Cuando llegan: el 6 de enero a las 6 de la mañana. Del 6 al 12 ya estan en el pesebre. */
 const arrival = d => { const y = d.getFullYear(), here = d.getMonth() === 0 && d.getDate() <= 12; return new Date(here ? y : y + 1, 0, 6, 6); };
+/** Cuando salen: en Nochebuena a las 12, al nacer Jesus, que es cuando aparece la estrella. Antes de eso esperan acampados. */
+const birth = d => new Date(arrival(d).getFullYear() - 1, 11, 25), waiting = d => d < birth(d);
 /** Dias que faltan para que lleguen, con la hora como fraccion. */
 export function daysLeft(d) { return clamp((arrival(d) - d) / 864e5, 0, 9.99); }
 
 // La rutina, en horas del dia: de noche y con la fresca avanzan; de madrugada paran un rato y con el sol fuerte acampan. La ultima noche no paran.
-const REST = [2, 5], CAMP = [11, 18], KM = 400;
+const REST = [2, 5], CAMP = [11, 18], KM = 1500;
 export function stage(d) {
-  const h = d.getHours() + d.getMinutes() / 60, left = daysLeft(d); if (left === 0) return 'pesebre'; if (left <= .5) return 'final';
+  const h = d.getHours() + d.getMinutes() / 60, left = daysLeft(d); if (left === 0) return 'pesebre'; if (left <= .5) return 'final'; if (waiting(d)) return h >= 8 && h < 20 ? 'campamento' : 'parada';
   return h >= REST[0] && h < REST[1] ? 'parada' : h < CAMP[0] || h >= CAMP[1] ? 'marcha' : 'campamento';
 }
 const PLACE = ['', 'las puertas de Belén', 'los últimos cerros', 'los campos de los pastores', 'las lomas de piedra', 'las dunas bajas', 'el oasis', 'el paso de las rocas', 'las dunas altas', 'el gran desierto'];
 const TOLD = [[11, 'Armaron las tiendas para escapar del calor. Hay que darles agua y comida a los camellos.'], [14, 'Es la hora de la siesta, a la sombra.'], [16, 'Melchor estudia el mapa de las estrellas mientras los demás preparan los camellos.']];
+const told = h => TOLD.filter(t => h >= t[0]).pop() ?? TOLD[0], miles = n => String(n).replace(/(\d)(\d{3})$/, '$1.$2');
 /** Bitacora del viaje: que estan haciendo, cuanto llevan recorrido (0 a 1) y cuanto falta para lo que sigue. */
 export function journal(d) {
-  const st = stage(d), end = arrival(d), step = 6e5, start = new Date(end.getFullYear(), 0, -3, 6), wait = to => { const m = Math.max(1, Math.round((to - d) / 6e4)), h = Math.floor(m / 60); return [h && `${h} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(' '); }, today = h => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h);
+  const st = stage(d), end = arrival(d), step = 6e5, start = birth(d), wait = to => { const m = Math.max(1, Math.round((to - d) / 6e4)), h = Math.floor(m / 60); return [h && `${h} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(' '); }, today = h => new Date(d.getFullYear(), d.getMonth(), d.getDate(), h);
   if (st === 'pesebre') return { title: 'Llegaron a Belén', text: 'Siguieron la estrella hasta el pesebre y entregaron sus regalos.', way: 1 };
+  if (d < start) { const days = Math.ceil((start - d) / 864e5); return { title: 'Esperando la estrella', text: `Todavía no salieron: la estrella va a aparecer en Nochebuena, a las 12. ${days > 1 ? `Faltan ${days} días` : `Faltan ${wait(start)}`}.`, way: 0 }; }
   let done = 0, all = 0; for (let t = +start; t < +end; t += step) if (['marcha', 'final'].includes(stage(new Date(t)))) { all++; if (t < +d) done++; }
-  const way = done / all, km = Math.round(KM * way), n = Math.min(9, Math.ceil(daysLeft(d))), days = Math.ceil((end - d) / 864e5);
+  const way = done / all, km = Math.round(KM * way), n = Math.min(9, Math.ceil(daysLeft(d)));
   if (st === 'final') return { title: 'La última noche', text: `La estrella brilla tan fuerte y están tan cerca que esta noche no duermen. Llegan en ${wait(end)}.`, way };
   if (st === 'parada') return { title: 'Parada corta', text: `Melchor revisa los cofres y los demás duermen un rato. Retoman la marcha en ${wait(today(REST[1]))}.`, way };
-  if (st === 'campamento') return { title: 'Acampando', text: `${TOLD.filter(t => d.getHours() >= t[0]).pop()[1]} Salen en ${wait(today(CAMP[1]))}.`, way };
+  if (st === 'campamento') return { title: 'Acampando', text: `${told(d.getHours())[1]} Salen en ${wait(today(CAMP[1]))}.`, way };
   const h = d.getHours(), how = h >= REST[1] && h < CAMP[0] ? 'con el rumbo que les marcó la estrella' : h >= CAMP[1] && h < 20 ? 'esperando que asome la estrella' : 'siguiendo la estrella';
-  return { title: 'En marcha', text: d < start ? `Van por ${PLACE[n]}, ${how}. Faltan ${days} días para que lleguen.` : `Van por ${PLACE[n]}, ${how}. Llevan ${km} de ${KM} km.`, way };
+  return { title: 'En marcha', text: `Van por ${PLACE[n]}, ${how}. Llevan ${miles(km)} de ${miles(KM)} km.`, way };
 }
 
 const LOOK = {      // [noche, atardecer, dia], en luz lineal
@@ -269,7 +273,7 @@ export async function create({ gltf, model, sound }) {
   const late = new THREE.Group(), lateWalk = { phase: F(), phase0: F(1.3), go: F(1) }, lateSeat = new THREE.Group(), lateHead = new THREE.Group(), lateGlow = F(); lateHead.rotation.order = 'ZYX'; land.add(late); late.add(lateSeat); lateSeat.add(lateHead); lateHead.position.set(.020, .575, 0);
   await rest(); put(recolor('camello', (id, r, g, b) => id === 7 ? [r * .80, g * .70, b * .62] : null), make({ walk: lateWalk }), 6, late); put(geo.camello, shadow({ ...lateWalk, shade: F(.16) }), 5, late); put(recolor('gaspar_monta', ember), plain, 6, lateSeat); put(recolor('gaspar_cabeza', ember), plain, 6, lateHead);
   const lateLamp = board(.24, .24, 13, 'uniform float glim, time; varying vec2 v; void main() { float d = length(v) * 8.3; float a = (exp(-d * d * 70.0) + 0.40 * exp(-d * 5.0) * smoothstep(1.0, 0.5, d)) * glim * (0.9 + 0.1 * sin(time * 8.3)); gl_FragColor = vec4(vec3(1.0, 0.62, 0.26) * a, 1.0); }', { glim: lateGlow });
-  const TURNS = 48; let lateFrom = null, lateV = 0, lateAt = -9; const edge = v => .175 * (3.26 + v);      // hasta donde se ve de frente, a esa distancia
+  const TURNS = 48; let early = false, lateFrom = null, lateV = 0, lateAt = -9; const edge = v => .175 * (3.26 + v);      // hasta donde se ve de frente, a esa distancia
   function follow(s, u) {
     let x, v, dist, go = 1, look = .35 * Math.sin(s * .45);
     if (day === 0) {      // llega ultimo: sale de Belen, se acerca, frena un momento y sigue hasta quedar detras del establo. Al rato, de nuevo
@@ -277,7 +281,7 @@ export async function create({ gltf, model, sound }) {
       go = b ? smooth(43, 44, c) : smooth(34, 33, c); dist = 2.3 * a + 1.86 * b; late.visible = b < 1; late.position.set(x, lateGround(x, z), z); late.rotation.set(0, lerp(-1.45, -.95, smooth(26, 34, c)), 0); look *= .4 + .6 * go;
     } else {      // cada tanto asoma por el filo de la duna mas lejana y vuelve a bajar del otro lado, cada vez en otro lugar
       lateFrom = null; const n = Math.floor(s / TURNS), c = s - n * TURNS, r = mod(Math.sin(n * 12.9 + day * 7.7 + 2) * 437.5, 1), out = smooth(9, 12, c) * smooth(24, 21, c), wide = edge(7);
-      late.visible = out > 0; dist = s * SPEED * .8; x = -wide + .22 + (c - 9) * (resting() ? .08 : .045) + r * (resting() ? 1.6 : .75) * wide * .7;
+      late.visible = out > 0 && !early; dist = s * SPEED * .8; x = -wide + .22 + (c - 9) * (resting() ? .08 : .045) + r * (resting() ? 1.6 : .75) * wide * .7;
       if (out) {
         let best = -9; const far = lerp(6.6, 8.2, (day - 1) / 8); for (let q = 5; q <= far; q += .1) { const h = (height(x + u, q) + GROUND) / (q + 3.26); if (h > best) { best = h; v = q; } }
         v += .06; if (s > lateAt && s - lateAt < 1) v = lateV + (v - lateV) * Math.min(1, (s - lateAt) * .8); lateV = v; lateAt = s;
@@ -358,7 +362,7 @@ export async function create({ gltf, model, sound }) {
   // ───────── dia y hora
   let day = -1, scene = '', moment = '', asked = 0; const starAt = new THREE.Vector3(), col = (u, k, w) => u.value.setRGB(...[0, 1, 2].map(i => LOOK[k][0][i] * w[0] + LOOK[k][1][i] * w[1] + LOOK[k][2][i] * w[2]), THREE.LinearSRGBColorSpace);
   function setDay(d) {
-    const left = daysLeft(d), n = Math.min(9, Math.ceil(left)), k = 1 - Math.min(left, 9) / 9, home = n === 0, st = stage(d), now = st === 'campamento' ? st + TOLD.filter(t => d.getHours() >= t[0]).pop()[0] : st;
+    const left = daysLeft(d), n = Math.min(9, Math.ceil(left)), k = 1 - Math.min(left, 9) / 9, home = n === 0, st = stage(d), now = st === 'campamento' ? st + told(d.getHours())[0] : st;
     if (n + now !== scene) { scene = n + now; moment = now; day = n; const D = DAYS[n], still_ = resting(); camp.visible = still_; for (const o of tents) o.g.visible = o.on.includes(now) && !(o.dry && D.agua); flames.visible = still_; zeds.forEach(z => { z.visible = false; }); U.amp.value = D.amp; U.green.value = D.verde; U.pool.value.set(1.0, 1.05, D.agua ? 1 : 0); U.wide.value = home ? 1.7 : still_ ? 1.15 : .30; U.rise.value = home ? .50 : .62; U.tracks.value = home || still_ ? 0 : 1; scatter(n); caravan.visible = !home && !still_; (home ? crib : land).add(late); late.scale.setScalar(S * .66); crib.visible = beam.visible = home; pond.visible = !!D.agua; for (const q of Object.values(herd)) for (const o of q) o.visible = !home; }
     // la estrella y Belen crecen a medida que se acercan
     if (home) { starAt.set(SX, 1.0, SZ - .75); star.scale.setScalar(.30); beam.position.set(SX, .30, SZ - .30); beam.scale.set(1.05, 1.36, 1); belen.position.set(-1.15, GROUND + .42, -7.2); belen.scale.setScalar(.34); }
@@ -369,7 +373,7 @@ export async function create({ gltf, model, sound }) {
   async function setSun(alt, date = new Date()) {
     const mine = ++asked, st = stage(date), pack = st === 'pesebre' ? st : st === 'campamento' || st === 'parada' ? 'campamento' : null;
     if (pack && !got[pack]?.ready) { await fetchPack(pack); if (mine !== asked) return; }      // mientras baja se sigue viendo lo anterior
-    setDay(date); const d = smooth(3, 22, alt), n = 1 - smooth(-9, 1, alt), w = [n, (1 - d) * (1 - n), d * (1 - n)]; for (const k of ['sun', 'amb', 'top', 'hor']) col(U[k], k, w); paper.value.setRGB(...[0, 1, 2].map(i => LOOK.light[0][i] * w[0] + LOOK.light[1][i] * w[1] + LOOK.light[2][i] * w[2])); U.night.value = n; U.dusk.value = w[1]; U.starOn.value = day === 0 ? 1 : Math.max(n, 1 - smooth(2, 16, alt)); U.glow.value = lerp(.28, 1, n) * U.starOn.value;      // con el sol alto la estrella no se ve
+    setDay(date); const d = smooth(3, 22, alt), n = 1 - smooth(-9, 1, alt), w = [n, (1 - d) * (1 - n), d * (1 - n)]; for (const k of ['sun', 'amb', 'top', 'hor']) col(U[k], k, w); paper.value.setRGB(...[0, 1, 2].map(i => LOOK.light[0][i] * w[0] + LOOK.light[1][i] * w[1] + LOOK.light[2][i] * w[2])); U.night.value = n; U.dusk.value = w[1]; early = waiting(date); U.starOn.value = early ? 0 : day === 0 ? 1 : Math.max(n, 1 - smooth(2, 16, alt)); U.glow.value = lerp(.28, 1, n) * U.starOn.value;      // con el sol alto la estrella no se ve
     // de dia el sol viene de adelante y arriba; al atardecer, bajo y de costado; de noche alumbra la estrella
     const el = lerp(lerp(13, 52, smooth(0, 45, alt)), 48, n) * rad, az = lerp(lerp(-72, -38, d), 34, n) * rad; U.L.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize(); U.shade.value = lerp(lerp(.50, .56, d), .40, n); mix();
   }
@@ -384,7 +388,7 @@ export async function create({ gltf, model, sound }) {
     if (t > next.camel) { next.camel = t + any(16, 34); say('camello', any(.12, .20), any(-.5, .5), any(.88, 1.06)); }
     if (t > next.sheep) { next.sheep = t + any(6, 15); if (day === 0 || DAYS[day].n.oveja) say(Math.random() < .5 ? 'oveja1' : 'oveja2', any(.08, .16), any(-.6, .7), any(.92, 1.08)); }
     if ((moment === 'parada' || moment === 'campamento14') && t > next.snore) { next.snore = t + any(3.4, 4.6); say('ronquido', any(.10, .17), any(-.3, .3), any(.85, 1.15)); }
-    if (t > next.star) { next.star = t + any(11, 22); if (U.night.value > .4) say('brillo', any(.07, .12), day ? .4 : 0); }
+    if (t > next.star) { next.star = t + any(11, 22); if (U.night.value > .4 && !early) say('brillo', any(.07, .12), day ? .4 : 0); }
   }
   function update(t, eye, door = 1) {
     t0 ??= t; const s = t - t0; U.time.value = t; if (bits && door > .3) noises(t); const flick = 1 + .08 * Math.sin(t * 9.1) + .05 * Math.sin(t * 15.7); land.updateMatrix();
