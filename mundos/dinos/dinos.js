@@ -17,10 +17,9 @@ const ESPECIES = {
   troodon: { title: 'Troodon', text: 'Medía poco más de dos metros y tenía los ojos enormes, buenos para cazar con poca luz. Su cerebro era de los más grandes para su tamaño.', v: 1.5, paso: 1.15, junta: .6, boca: .25, n: 3, escala: 1.35, z: 3.1, giro: 1.7, frente: 1.6, atras: 1.5, hace: ['mira', 'llama'], busca: ['huele', 'mira'], voz: 'chillido', peso: .1 },
   dilophosaurus: { title: 'Dilophosaurus', text: 'Más de seis metros de largo y dos crestas de hueso en la cabeza. En la realidad no escupía veneno.', v: 1.6, paso: 1.0, junta: .6, boca: .50, escala: 1.12, z: 1.6, giro: .85, frente: 3., atras: 4., hace: ['llama', 'mira'], busca: ['huele', 'mira'], voz: 'llamado', peso: .3 },
 };
-// Domingo a sabado: [de dia, al amanecer y al atardecer, de noche]
-const SEMANA = [['cuellolargo', 'trex', 'troodon'], ['triceratops', 'trex', 'troodon'], ['stegosaurus', 'cuellolargo', 'dilophosaurus'], ['cuellolargo', 'triceratops', 'troodon'], ['pachy', 'trex', 'dilophosaurus'], ['triceratops', 'cuellolargo', 'troodon'], ['trex', 'stegosaurus', 'dilophosaurus']];
-/** Quien anda por el claro. alt: altura del sol en grados. */
-export const quien = (date, alt) => SEMANA[date.getDay()][alt > 14 ? 0 : alt > -5 ? 1 : 2];
+const SEMANA = [['cuellolargo', 'cuellolargo', 'troodon'], ['triceratops', 'triceratops', 'troodon'], ['stegosaurus', 'cuellolargo', 'dilophosaurus'], ['cuellolargo', 'triceratops', 'troodon'], ['pachy', 'pachy', 'dilophosaurus'], ['triceratops', 'cuellolargo', 'troodon'], ['stegosaurus', 'trex', 'dilophosaurus']];      // desde el domingo: [mañana, tarde, noche]
+/** Quien anda por el claro. alt: altura del sol en grados. El T. rex sale todos los dias, al amanecer y al atardecer. */
+export const quien = (date, alt) => alt > 14 ? SEMANA[date.getDay()][date.getHours() < 13 ? 0 : 1] : alt > -5 ? 'trex' : SEMANA[date.getDay()][2];
 
 const LOOK = {      // [noche, atardecer, dia], en luz lineal
   sun: [[.16, .24, .46], [2.15, 1.16, .58], [2.55, 2.30, 1.90]], amb: [[.030, .048, .105], [.32, .34, .48], [.52, .62, .74]], suelo: [[.012, .016, .022], [.16, .11, .07], [.20, .19, .12]], card: [[.050, .078, .150], [.92, .70, .52], [1.12, 1.10, .96]],
