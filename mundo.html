@@ -121,7 +121,7 @@ const day = /^(\d{4})-(\d\d?)-(\d\d?)$/.exec(Q.get('dia') || '');      // ?dia=2
 const now = () => { const d = new Date(); if (day) d.setFullYear(+day[1], day[2] - 1, +day[3]); if (forced !== null) d.setHours(0, forced, 0, 0); return d; };
 function applyTime() {
   const d = now(), m = d.getHours() * 60 + d.getMinutes(); $('hour').textContent = d.toTimeString().slice(0, 5); if (document.activeElement !== $('slider') || forced === null) $('slider').value = m;
-  $('btn-now').setAttribute('aria-pressed', forced === null); const alt = sunAltitude(d); for (const w of worlds) w.setSun(alt, d).catch(e => console.error('luz', e)); tell(told, true);
+  $('btn-now').setAttribute('aria-pressed', forced === null); const alt = sunAltitude(d); for (const w of worlds) w.setSun(alt, d).then(() => w === told && tell(told, true)).catch(e => console.error('luz', e)); tell(told, true);
 }
 /** Bitacora: algunos mundos cuentan que esta pasando a esta hora. */
 let told = null;
