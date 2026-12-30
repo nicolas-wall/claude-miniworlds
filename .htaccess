@@ -1,0 +1,24 @@
+DirectoryIndex mundo.html
+Options -Indexes
+AddType model/gltf-binary .glb
+AddType application/octet-stream .mind
+AddType image/webp .webp
+AddType application/json .json
+AddType text/javascript .js .mjs
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=302]
+</IfModule>
+<IfModule mod_headers.c>
+<FilesMatch "\.(html|json|js)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+<FilesMatch "\.(glb|mind|webp|png|jpg|mp3|svg|pdf)$">
+Header set Cache-Control "public, max-age=86400"
+</FilesMatch>
+</IfModule>
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/javascript application/json image/svg+xml
+</IfModule>
