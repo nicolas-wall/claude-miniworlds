@@ -1,4 +1,4 @@
-// Mundo "El parque": un claro en la selva, detras del cerco electrificado, por donde pasa un dinosaurio distinto segun el dia y la hora. De noche salen los nocturnos y los sigue un reflector.
+// Mundo "El parque": un claro en la selva, detras del cerco electrificado, por donde pasan distintos dinosaurios segun el dia y la hora, en manada los que andaban en grupo. De noche salen los nocturnos y los sigue un reflector.
 // La escena esta en metros (x derecha, y arriba, -z hacia adentro) y se achica entera para entrar en la imagen.
 import * as THREE from 'three';
 const { Animal } = await import(new URL('andar.js' + new URL(import.meta.url).search, import.meta.url));
@@ -7,15 +7,15 @@ const OPEN = { w: 1 - 2 * 58 / 1600, h: 1.25 - 2 * 58 / 1600 }, S = .095, GROUND
 const rad = Math.PI / 180, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
 const inside = { stencilWrite: true, stencilRef: 1, stencilFuncMask: 1, stencilFunc: THREE.EqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp };
 
-// v: metros por segundo. paso: largo del paso sobre el alto de la cadera. z: por donde anda. giro: radianes por segundo. frente, atras: de la cadera al hocico y a la cola. hace, busca: que hace de frente y mientras explora. rastro: cuanto baja la cabeza al seguir un rastro. hocico: cuanto mas bajan cuello y cabeza al olfatear. grito: cuanto suben al rugir
+// v: metros por segundo. paso: largo del paso sobre el alto de la cadera. z: por donde anda. giro: radianes por segundo. frente, atras: de la cadera al hocico y a la cola. hace, busca: que hace de frente y mientras explora. rastro: cuanto baja la cabeza al seguir un rastro. hocico: cuanto mas bajan cuello y cabeza al olfatear. grito: cuanto suben al rugir. tallas: el grupo, con sus crias. sendas: por que z anda cada uno. ancho: medio cuerpo, para no encimarse. visitas: lo que puede pasar cada vez
 const ESPECIES = {
-  trex: { title: 'Tyrannosaurus rex', text: 'Doce metros y unas ocho toneladas. Tenía una de las mordidas más fuertes que existieron en tierra.', v: 1.9, paso: .92, junta: .62, boca: .62, recta: .35, levanta: .05, cuello: [0, .10, .28, .22, .10], centro: .02, z: .4, giro: .40, frente: 6.2, atras: 5.6, rastro: .66, hocico: [.42, .30], grito: [.86, .74], hace: ['ruge'], busca: ['huele', 'escucha'], voz: 'rugido', peso: 1 },
-  triceratops: { title: 'Triceratops', text: 'Ocho metros de largo y un cráneo de más de dos. Comía plantas bajas y convivió con el T. rex.', v: 1.25, paso: .62, apoyo: .68, alza: .10, cuello: [0, .03, .22, .10], z: .3, giro: .42, frente: 4.2, atras: 3.6, rastro: .6, hocico: [.14, .24], hace: ['mira', 'sacude'], busca: ['come', 'huele'], voz: 'bufido', peso: .7 },
-  stegosaurus: { title: 'Stegosaurus', text: 'Las placas del lomo le servían para lucirse y tal vez para regular la temperatura. Se defendía con las púas de la cola.', v: 1.05, paso: .60, apoyo: .68, alza: .10, z: .3, giro: .38, frente: 4.1, atras: 3.4, rastro: .6, hace: ['mira', 'come'], busca: ['come', 'huele'], voz: 'bufido', peso: .6 },
-  cuellolargo: { title: 'Paluxysaurus', text: 'Un gigante de cuello largo, de unos diecisiete metros. Alcanzaba las copas de los árboles casi sin moverse del lugar.', v: 1.45, paso: .58, apoyo: .70, alza: .09, z: -2.6, giro: 0.26, frente: 7.4, atras: 8.2, rastro: .22, hace: ['mira', 'ramonea'], busca: ['ramonea', 'mira'], voz: 'canto', peso: 1 },
-  pachy: { title: 'Pachycephalosaurus', text: 'El hueso de la cabeza tenía más de veinte centímetros de espesor. Se cree que lo usaban para pelear entre ellos.', v: 1.5, paso: 1.0, junta: .7, n: 2, z: 1.6, giro: 1.0, frente: 1.8, atras: 2.6, rastro: .8, hocico: [.35, .25], hace: ['mira', 'sacude'], busca: ['huele', 'come'], voz: 'llamado', peso: .3 },
-  troodon: { title: 'Troodon', text: 'Medía poco más de dos metros y tenía los ojos enormes, buenos para cazar con poca luz. Su cerebro era de los más grandes para su tamaño.', v: 1.5, paso: 1.15, junta: .6, boca: .25, n: 3, escala: 1.35, z: 3.1, giro: 1.7, frente: 1.6, atras: 1.5, rastro: .85, hocico: [.40, .30], grito: [.40, .50], hace: ['mira', 'llama'], busca: ['huele', 'escucha'], voz: 'chillido', peso: .1 },
-  dilophosaurus: { title: 'Dilophosaurus', text: 'Más de seis metros de largo y dos crestas de hueso en la cabeza. En la realidad no escupía veneno.', v: 1.6, paso: 1.0, junta: .6, boca: .50, escala: 1.12, z: 1.6, giro: .85, frente: 3., atras: 4., rastro: .8, hocico: [.42, .30], grito: [.40, .50], hace: ['llama', 'mira'], busca: ['huele', 'escucha'], voz: 'llamado', peso: .3 },
+  trex: { title: 'Tyrannosaurus rex', text: 'Doce metros y unas ocho toneladas. Tenía una de las mordidas más fuertes que existieron en tierra.', v: 1.9, paso: .92, junta: .62, boca: .62, recta: .35, levanta: .05, cuello: [0, .10, .28, .22, .10], centro: .02, tallas: [1], sendas: [.4], ancho: 1.2, visitas: ['acecha', 'ronda', 'carrera', 'busca'], giro: .40, frente: 6.2, atras: 5.6, rastro: .66, hocico: [.42, .30], grito: [.86, .74], hace: ['ruge'], busca: ['huele', 'escucha'], voz: 'rugido', peso: 1 },
+  triceratops: { title: 'Triceratops', text: 'Ocho metros de largo y un cráneo de más de dos. Comía plantas bajas y convivió con el T. rex.', v: 1.25, paso: .62, apoyo: .68, alza: .10, cuello: [0, .03, .22, .10], tallas: [1, .92, .5], sendas: [-1.9, -5.0, 1.2], ancho: 1.15, visitas: ['cruzan', 'pastan', 'estampida', 'defrente'], giro: .42, frente: 4.2, atras: 3.6, rastro: .6, hocico: [.14, .24], hace: ['mira', 'sacude'], busca: ['come', 'huele'], voz: 'bufido', peso: .7 },
+  stegosaurus: { title: 'Stegosaurus', text: 'Las placas del lomo le servían para lucirse y tal vez para regular la temperatura. Se defendía con las púas de la cola.', v: 1.05, paso: .60, apoyo: .68, alza: .10, tallas: [1, .9, .5], sendas: [-1.7, -4.8, 1.3], ancho: 1.0, visitas: ['pastan', 'cruzan', 'defrente', 'estampida'], giro: .38, frente: 4.1, atras: 3.4, rastro: .6, hace: ['mira', 'come'], busca: ['come', 'huele'], voz: 'bufido', peso: .6 },
+  cuellolargo: { title: 'Paluxysaurus', text: 'Un gigante de cuello largo, de unos diecisiete metros. Alcanzaba las copas de los árboles casi sin moverse del lugar.', v: 1.45, paso: .58, apoyo: .70, alza: .09, tallas: [1, .78, .40], sendas: [-4.6, -.9, 2.2], ancho: 1.35, visitas: ['cruzan', 'pastan', 'encuentro'], giro: 0.26, frente: 7.4, atras: 8.2, rastro: .22, hace: ['mira', 'ramonea'], busca: ['ramonea', 'mira'], voz: 'canto', peso: 1 },
+  pachy: { title: 'Pachycephalosaurus', text: 'El hueso de la cabeza tenía más de veinte centímetros de espesor. Se cree que lo usaban para pelear entre ellos.', v: 1.5, paso: 1.0, junta: .7, tallas: [1, .94, .8], sendas: [1.4, -.8, -3.2], ancho: .45, visitas: ['topan', 'corren', 'pastan', 'defrente', 'estampida'], giro: 1.0, frente: 1.8, atras: 2.6, rastro: .8, hocico: [.35, .25], hace: ['mira', 'sacude'], busca: ['huele', 'come'], voz: 'llamado', peso: .3 },
+  troodon: { title: 'Troodon', text: 'Medía poco más de dos metros y tenía los ojos enormes, buenos para cazar con poca luz. Su cerebro era de los más grandes para su tamaño.', v: 1.5, paso: 1.15, junta: .6, boca: .25, escala: 1.35, tallas: [1, .9, .95, .82], sendas: [3, .5, -2, 1.8], ancho: .35, visitas: ['corren', 'defrente', 'pastan', 'encuentro'], giro: 1.7, frente: 1.6, atras: 1.5, rastro: .85, hocico: [.40, .30], grito: [.40, .50], hace: ['mira', 'llama'], busca: ['huele', 'escucha'], voz: 'chillido', peso: .1 },
+  dilophosaurus: { title: 'Dilophosaurus', text: 'Más de seis metros de largo y dos crestas de hueso en la cabeza. En la realidad no escupía veneno.', v: 1.6, paso: 1.0, junta: .6, boca: .50, escala: 1.12, tallas: [1, .86], sendas: [1.6, -1.6], ancho: .6, visitas: ['corren', 'encuentro', 'defrente', 'pastan'], giro: .85, frente: 3., atras: 4., rastro: .8, hocico: [.42, .30], grito: [.40, .50], hace: ['llama', 'mira'], busca: ['huele', 'escucha'], voz: 'llamado', peso: .3 },
 };
 const SEMANA = [['cuellolargo', 'cuellolargo', 'troodon'], ['triceratops', 'triceratops', 'troodon'], ['stegosaurus', 'cuellolargo', 'dilophosaurus'], ['cuellolargo', 'triceratops', 'troodon'], ['pachy', 'pachy', 'dilophosaurus'], ['triceratops', 'cuellolargo', 'troodon'], ['stegosaurus', 'trex', 'dilophosaurus']];      // desde el domingo: [mañana, tarde, noche]
 /** Quien anda por el claro. alt: altura del sol en grados. El T. rex sale todos los dias, al amanecer y al atardecer. */
@@ -47,7 +47,7 @@ export async function create({ gltf, model, texture, sound }) {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
           uniform mat3 RV; uniform float lamps, spotOn, time; uniform vec3 spot; varying vec3 vR; ${OUTPUT} ${HAZE} ${head}
           vec3 parque(vec3 n) { vec3 q = (vR - vec3(0.0, ${GROUND.toFixed(3)}, ${DEPTH.toFixed(3)})) / ${S.toFixed(4)}, l = vec3((floor(q.x / 6.0 + 0.5)) * 6.0, 4.2, ${(CERCO + .5).toFixed(2)}) - q; float d2 = dot(l, l); vec3 c = vec3(1.0, 0.56, 0.22) * lamps * 7.0 * max(dot(n, RV * normalize(l)), 0.0) / (3.0 + d2);
-            vec3 e = vec3(-7.5, 7.5, 10.0), r = e - q, a = normalize(spot - e); float k = dot(-normalize(r), a); return c + vec3(0.86, 0.93, 1.0) * spotOn * 1.8 * smoothstep(0.945, 0.985, k) * (max(dot(n, RV * normalize(r)), 0.0) + 0.04); }`)
+            vec3 e = vec3(-7.5, 7.5, 10.0), r = e - q, a = normalize(spot - e); float k = dot(-normalize(r), a); return c + vec3(0.86, 0.93, 1.0) * spotOn * 1.8 * smoothstep(0.925, 0.980, k) * (max(dot(n, RV * normalize(r)), 0.0) + 0.04); }`)
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vR.z > -0.004) discard;').replace('#include <map_fragment>', frag || '#include <map_fragment>')
         .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * parque(normal) * ${lampK.toFixed(2)};\n#include <opaque_fragment>`).replace('#include <tonemapping_fragment>', 'gl_FragColor = vec4(screen(air(gl_FragColor.rgb, vR.z)), 1.0);').replace('#include <colorspace_fragment>', '');
     }; m.customProgramCacheKey = () => wind + frag + head + lampK; return m;
@@ -109,51 +109,99 @@ export async function create({ gltf, model, texture, sound }) {
   // ───────── los dinosaurios: se baja solo el que toca
   const got = {}; let who = '', herd = [], play = null, first = true;
   const fetchDino = n => got[n] ??= model(n + '.glb').then(g => { let k; g.scene.traverse(o => { if (o.isSkinnedMesh) k = o; }); const m = k.material; for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = 4; k.geometry.computeBoundingBox(); const b = k.geometry.boundingBox; return { mesh: k, len: b.max.z - b.min.z, mat: dress(new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, normalScale: new THREE.Vector2(1.15, 1.15), roughness: .66, side: THREE.DoubleSide }), { lampK: 1.1 }) }; }).catch(e => { delete got[n]; throw e; });
+  let bag = [], before = '';
   function cast(n, { mesh, mat, len }) {
-    for (const h of herd) land.remove(h.g); who = n; const e = ESPECIES[n], N = e.n || 1;
-    herd = Array.from({ length: N }, (_, i) => { const a = new Animal(mesh, mat, e), g = new THREE.Group(), size = (e.escala || 1) * [1, .9, .95][i]; a.mesh.renderOrder = 9; g.add(a.mesh); land.add(g); g.scale.setScalar(size); return { a, g, i, size, len: len * size, x: 0, z: 0, dir: 0, v: 0, w: 0, scan: 0, next: 0 }; }); enter(1);
+    for (const h of herd) land.remove(h.g); who = n; bag = []; const e = ESPECIES[n];
+    herd = e.tallas.map((talla, i) => {      // cada uno con su tamano y un tono de piel apenas distinto
+      const skin = i ? dress(mat.clone(), { lampK: 1.1 }) : mat; if (i) skin.color.setRGB(...[[1, .93, .84], [.86, .90, .92], [1.05, 1, .92]][(i - 1) % 3]);
+      const a = new Animal(mesh, skin, e), g = new THREE.Group(), size = (e.escala || 1) * talla; a.mesh.renderOrder = 9; g.add(a.mesh); land.add(g); g.scale.setScalar(size); return { a, g, i, size, talla, len: len * size, x: 0, z: 0, dir: 0, v: 0, w: 0, scan: 0, next: 0, plan: [], n: 0 };
+    }); enter();
   }
   const pick = L => L[Math.floor(Math.random() * L.length)], rnd2 = (a, b) => a + (b - a) * Math.random(), wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
-  // el paseo: entra por un costado, se acerca, mira al que esta afuera, explora el claro y se va. Cada visita sale distinta
-  function enter(d) {
-    const e = ESPECIES[who], N = herd.length, out = Math.random() < .6 ? d : -d; play = { d, t: 0, gone: 0 };
-    for (const h of herd) {
-      const L = h.len, k = h.i, big = L > 6, z = e.z - k * .9, go = (x, z, q = 1) => ['va', x, z, q, e.rastro], S1 = go((k - (N - 1) / 2) * 2.4 - d * (big ? 1.1 : .4), z + (big ? -.4 : .5) + k % 2 * .8), spot = side => go(side * (who === 'cuellolargo' ? rnd2(-.4, .5) : L > 10 ? rnd2(1.3, 2) : big ? rnd2(1, 2) : rnd2(1.6, 3)) + (k - (N - 1) / 2) * 1.6, e.z + rnd2(big ? -1.6 : -2.6, big ? .3 : 1), pick(big ? [.8, 1] : [.8, 1, 1.6]));
-      h.x = -d * ((first ? 3.4 : 5.4) + L * .5 + k * 2.2); h.z = z; h.dir = d * Math.PI / 2; h.v = e.v; h.w = 0; h.n = 0; h.t = 0; h.said = false; h.up = false; h.sn = rnd2(1.6, 2.8);
-      const show = first ? e.hace[k && N > 1 ? 1 : 0] : pick(e.hace), grr = side => [['cara', side * rnd2(.6, .85)], ['ruge', 5.6], ['cara', side * .2], ['mira', rnd2(2, 3)]], meet = show === 'ruge' ? [S1, ...grr(d)] : [S1, ['cara', rnd2(-.35, .35)], [show, rnd2(4, 5)]], roam = side => [spot(side), ['rumbo', -side * (who === 'cuellolargo' ? rnd2(.3, .6) : rnd2(.7, 1.7))], [pick(e.busca), rnd2(3, 4.5)]];
-      h.plan = who === 'pachy' ? [go(k ? -2.5 : 2.5, 1.3), ['rumbo', k ? Math.PI / 2 : -Math.PI / 2], ['topa', 6], ['cara', k ? .3 : -.3], ['mira', 3], ...roam(k ? -1 : 1)] : N > 2 ? [...meet, ...roam(pick([-1, 1])), ...roam(pick([-1, 1])), ['cara', 0], ['mira', rnd2(2, 3)]] : [...meet, ...roam(d), ...(who === 'trex' ? Math.random() < .5 ? grr(-d) : roam(-d) : Math.random() < .6 ? [['cara', rnd2(-.5, .5)], [pick(e.hace), 3.8]] : roam(-d))];
-      h.plan.push(['sale', out * (6.6 + L * .7), e.z + rnd2(-1, .4) - k * .6, big ? 1 : 1.3]);
-    } first = false;
+  // ───────── las visitas: cada vez pasa algo distinto, y cada animal tiene su propio plan
+  // pasos: va (llega y para), pasa (sigue de largo), sale, aparece, espera, hasta (hace algo hasta la hora), alerta, rumbo, cara, y lo que hace quieto (mira, come, huele, ruge...)
+  const edge = z => .245 * (28.4 - z), side = () => Math.random() < .5 ? -1 : 1, mix2 = L => L.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  /** Pone a h afuera del cuadro, del lado s, mirando hacia adentro. La primera vez ya viene asomando. */
+  function start(h, s, z, lag = 0) { h.x = s * (edge(z) + ESPECIES[who].frente * h.size + .8 + lag - (first ? Math.min(3.6, 1.6 + h.len * .3) : 0)); h.z = z; h.dir = -s * Math.PI / 2; }
+  const stay = e => pick([...e.busca, 'mira']), T = (a = 3, b = 5) => rnd2(a, b);
+  const VISITAS = {
+    // pasan de largo, cada uno a su ritmo; alguno se detiene un momento y la cria corre para alcanzarlos
+    cruzan(L, e, d) { const lazy = pick(L); L.forEach((h, k) => { const s = -d, z = e.sendas[k] + rnd2(-.4, .4); start(h, s, z, k * rnd2(.35, .6) * Math.min(L[0].len, 9)); h.plan = [['pasa', s * rnd2(-1, 3), z + rnd2(-.5, .5), 1], ...(h === lazy ? [[stay(e), T(3, 4.5), 1]] : []), ...(h.talla < .6 ? [['pasa', d * rnd2(1, 2.5), z, 2.1]] : []), ['sale', d, z + rnd2(-.6, .6), h === lazy ? 1.25 : 1]]; }); },
+    // vienen de lados opuestos, se cruzan, se paran cerca y se llaman
+    encuentro(L, e, d) { L.forEach((h, k) => { const s = k % 2 ? d : -d, z = e.sendas[k], far = h.len > 9 ? 1 : rnd2(1, 2.4); start(h, s, z, k * .8); h.plan = [['va', s * far, z, 1], [k ? 'mira' : pick(e.hace), T(3, 4.5), 1], ...(k % 2 ? [[pick(e.busca), T(2, 4), 1]] : []), ['sale', -s, z + rnd2(-.5, .5), k % 2 ? 1 : 1.2]]; }); },
+    // desparramados por el claro: comen, dan unos pasos, comen de nuevo
+    pastan(L, e) { const xs = mix2(L.length > 3 ? [-3.8, -1.2, 1.6, 4] : L.length > 2 ? [-3.4, .4, 3.6] : [-2.6, 2.4]); L.forEach((h, k) => {
+      const s = xs[k] > 1 ? 1 : xs[k] < -1 ? -1 : side(), z = e.sendas[k], x = xs[k] * (h.len > 9 ? .5 : 1), to = -s, big = h.len > 5, wild = L[0].len > 9 ? .25 : 1; if (first) { h.x = x; h.z = z; h.dir = to * Math.PI / 2 + rnd2(-.4, .4) * wild; } else start(h, s, z, k * 1.5);
+      h.plan = [...(first ? [] : [['va', x, z, 1]]), [pick(e.busca), T(3, 7), 1], ['va', x + to * rnd2(1.6, 3), z + rnd2(-.7, .7) * wild, big ? .8 : 1, big ? 0 : e.rastro], [k ? stay(e) : pick(e.hace), T(3, 5), 1], ...(Math.random() < .5 ? [['va', x + to * rnd2(3.4, 4.4), z + rnd2(-.7, .7) * wild, .8], [pick(e.busca), T(3, 5), 1]] : []), ['sale', big || Math.random() < .7 ? to : -to, z, h.talla < .6 ? 1.5 : 1]]; }); },
+    // comen tranquilos, se oye un rugido lejos, levantan la cabeza y salen corriendo
+    estampida(L, e) { VISITAS.pastan(L, e); const a = side(), t0 = first ? 6 : 13; play.alarm = [t0, a]; L.forEach((h, k) => { const stop = h.plan.findIndex(p => p[0] !== 'va'); h.plan = [...h.plan.slice(0, stop), ['hasta', t0 + k * .25 + rnd2(.1, .5), pick(e.busca)], ['alerta', rnd2(.9, 1.6), a], ...(h.len < 5 ? [['pasa', rnd2(-1, 1), Math.min(3, h.z + 2), 2.2]] : []), ['sale', -a, clamp(e.sendas[k] + .6, -5, 2.6), rnd2(2.3, 2.8)]]; }); },
+    // salen del fondo y caminan derecho hacia el que mira; llegan hasta el borde y se abren
+    defrente(L, e, d) { L.forEach((h, k) => {
+      const s = k % 2 ? d : -d, m = L.length, back = Math.max(-5.2, -7 + e.atras * h.size * .75), zf = Math.min(3.4, 7 - e.frente * h.size) - k * (h.len > 5 ? 1.8 : .9), xo = [0, 1, 1, 2][k] * s * (h.len > 5 ? 3.4 : 1.9) + rnd2(-.3, .3), out = xo > .8 ? 1 : xo < -.8 ? -1 : m > 1 ? d : side(); start(h, s, back, k * (h.len > 5 ? h.len * .75 : 1.6));
+      h.plan = [['pasa', xo + s * 2.2, back, 1], ['va', xo, zf, k === m - 1 && m > 1 && h.len < 5 ? 1.8 : 1], [k ? stay(e) : pick(e.hace), k ? T(3, 4) : 4 + m * (h.len > 5 ? 2.6 : 1.2)], ['pasa', out * 3.6, zf - .8, 1], ['sale', out, zf - rnd2(1, 2), k ? 1.2 : 1]]; }); },
+    // a la carrera, uno atras del otro, dando la vuelta por el claro; frenan, escuchan y se van
+    corren(L, e, d) { const s = -d, far = rnd2(3, 4.2), near = L[0].len < 5, z0 = near ? rnd2(-1.4, -.2) : rnd2(-3.6, -2.2), turn = Math.random() < .5; L.forEach((h, k) => {
+      const j = () => rnd2(-.5, .5), q = rnd2(2.3, 2.8); start(h, s, z0, 0); h.x += s * k * h.len * 1.15;
+      h.plan = [['pasa', s * 1.5 + j(), turn ? (near ? 3.4 : 2.4) : z0, q], ['pasa', -s * far + j(), .6 + j(), q], ['pasa', -s * 1.2 + j(), turn ? (near ? -1 : -3.4) : near ? 3.4 : 2.2, q * .9], ['va', [1.8, -.6, 3.4, -2.6][k] * s, e.sendas[k], 1.3], [k ? pick(e.busca) : pick(e.hace), T(3, 5), k % 2], ...(k % 2 ? [['va', rnd2(-1.5, 1.5), e.sendas[k] - .8, 1, e.rastro], ['escucha', T(2, 3)]] : []), ['sale', k === 1 ? -s : s, e.sendas[k], pick([1, 2.2, 2.6])]]; }); },
+    // dos se topan de cabeza; el que pierde sale corriendo
+    topan(L, e, d) { const lose = pick([0, 1]); L.forEach((h, k) => {
+      const s = k ? -1 : 1; if (k > 1) { start(h, d, -3.4, 2); h.plan = [['va', d * 1.6, -3.2, 1], ['mira', 7, 1], ['come', 4, 1], ['sale', -d, -3, 1]]; return; }
+      start(h, s, 1.3, 0); h.plan = [['va', s * 2.5, 1.3, 1.5], ['rumbo', -s * Math.PI / 2], ['topa', 6], ...(k === lose ? [['pasa', s * 4, .2, 2.4], ['sale', s, -.6, 2.6]] : [['pasa', -s * 1.2, 1.2, 2], ['cara', .3], ['sacude', 4], ['sale', -s, .6, 1]])]; }); },
+    // T. rex: viene agazapado por el fondo, te ve, embiste y ruge en la cara
+    acecha([h], e, d) { const s = -d; start(h, s, -2.6); h.plan = [['va', s * 3.4, -2.6, .75, .5], ['mira', 2.4, 1], ['va', rnd2(-.8, .8), 1, 2.4], ['ruge', 5.6], ['mira', T(1.5, 3)], ['sale', side(), .2, 1]]; },
+    // cruza por adelante y ruge de costado, sin parar a posar
+    ronda([h], e, d) { const s = -d; start(h, s, .8); h.plan = [['va', s * rnd2(0, 2), .8, 1], ['escucha', T(1.6, 2.4)], ['ruge', 5.6], ['sale', -s, -.4, 1.2]]; },
+    // pasa corriendo detras de algo y vuelve despacio, oliendo
+    carrera([h], e, d) { const s = -d; start(h, s, -1.6); h.plan = [['sale', d, -.6, 2.6], ['espera', 1.4], ['aparece', d, .4], ['va', d * 1.4, .4, 1, e.rastro], ['huele', T(3, 4), 1], ['ruge', 5.6], ['sale', s, -.8, 1]]; },
+    // recorre el claro con el hocico en el suelo
+    busca([h], e, d) { const s = -d; start(h, s, -.6); h.plan = [['va', s * 1.8, .2, 1, e.rastro], ['escucha', T(2.4, 3.4), 1], ['va', d * 1.6, -1.8, 1, e.rastro], ['cara', d * .6], ['ruge', 5.6], ['mira', T(2, 3)], ['sale', side(), .2, 1]]; },
+  };
+  function enter() {
+    const e = ESPECIES[who], N = herd.length; if (!bag.length) { bag = mix2(e.visitas); if (bag[0] === before && bag.length > 1) bag.push(bag.shift()); }
+    const what = before = bag.shift(), n = N < 3 ? N : slow ? 2 : Math.random() < .2 ? N - 1 : N, L = n < N ? mix2(herd).slice(0, n) : [...herd]; L.sort((a, b) => a.i - b.i); play = { what, t: 0, gone: 0 };
+    for (const h of herd) { h.v = h.w = h.n = h.t = 0; h.said = h.up = false; h.sn = rnd2(1.6, 2.8); h.plan = []; h.pace = rnd2(.9, 1.1) * Math.sqrt(h.talla); h.g.visible = L.includes(h); h.x = 60; h.z = 0; }
+    VISITAS[what](L, e, side()); for (const h of L) if (h.plan[0][0] !== 'hasta') h.v = e.v * h.pace * Math.min(2, h.plan[0][3] > 1 ? h.plan[0][3] : 1) * (/va|pasa|sale/.test(h.plan[0][0]) ? 1 : 0); first = false;
   }
   /** Hasta donde puede girar sin meter la cola en el cerco ni la cabeza en el papel. */
-  function limit(dir, h, e) { const f = e.frente * h.size, b = e.atras * h.size, c = clamp(Math.cos(dir), -Math.min(1, (h.z + 7.2) / f, (7.4 - h.z) / b), Math.min(1, (h.z + 7.2) / b, (7.4 - h.z) / f)); return Math.sign(Math.sin(dir) || 1) * Math.acos(c); }
+  function limit(dir, h, e) { const f = e.frente * h.size, b = e.atras * h.size, c = clamp(Math.cos(dir), -Math.min(1, (h.z + 7.2) / f, (7.4 - h.z) / b), Math.min(1, (h.z + 7.2) / b, (7.4 - h.z) / f)); return Math.sign(Math.sin(dir) || 1) * Math.acos(clamp(c, -1, 1)); }
+  /** Lo que se corre h para no encimarse con los demas: cuerpos como capsulas, del hocico a la cola. */
+  function dodge(h, e) {
+    let px = 0, pz = 0, brake = 1; const sx = Math.sin(h.dir), sz = Math.cos(h.dir);
+    for (const o of herd) if (o !== h && o.g.visible) {
+      const r = e.ancho * (h.size + o.size) * 1.25, ox = Math.sin(o.dir), oz = Math.cos(o.dir); if (Math.hypot(h.x - o.x, h.z - o.z) > (e.frente + e.atras) * (h.size + o.size) * .6 + r) continue;
+      for (const u of [.8, .35, 0]) for (const w of [.85, .45, 0, -.4, -.75]) { const f = u * (e.frente * h.size + h.v * .5), ax = h.x + sx * f - o.x - ox * (w > 0 ? w * e.frente : w * e.atras) * o.size, az = h.z + sz * f - o.z - oz * (w > 0 ? w * e.frente : w * e.atras) * o.size, q = Math.hypot(ax, az) || .01, k = clamp((r * 1.5 - q) / r); if (!k) continue; px += ax / q * k; pz += az / q * k; if (-(ax * sx + az * sz) / q > .4) brake = Math.min(brake, 1 - .9 * k); }
+    } const late = clamp((h.t - 9 - h.len) / 5), k = 1 - late; return [(px - pz * .45) * k, (pz + px * .45) * k, lerp(brake, 1, clamp((h.t - 5) / 4))];      // todos esquivan para el mismo lado, y nadie espera para siempre
+  }
   function walk(dt, t, eye) {
-    const p = play, e = ESPECIES[who], ex = eye.x / S, ey = (eye.y - GROUND) / S, ez = (eye.z - DEPTH) / S; if (!dt) return;
-    if (herd.every(h => h.n >= h.plan.length)) { p.gone += dt; if (p.gone > 1) return enter(Math.random() < .5 ? 1 : -1); }
+    const p = play, e = ESPECIES[who], ex = eye.x / S, ey = (eye.y - GROUND) / S, ez = (eye.z - DEPTH) / S; if (!dt) return; p.t += dt; if (p.alarm && p.t > p.alarm[0]) { if (audible) say('rugido', .30, p.alarm[1], .86); p.alarm = null; }
+    if (herd.every(h => h.n >= h.plan.length)) { p.gone += dt; if (p.gone > .3) return enter(); }
     for (const h of herd) {
-      const a = h.a, st = h.plan[h.n] || ['afuera'], [what, A, B, Q = 1, trail] = st, view = Math.atan2(ex - h.x, ez - h.z), next = () => { h.n++; h.t = 0; h.said = false; }; h.t += dt; let want = 0, spin = 0, look = 0, nod = 0, low = 0, open = .06 + .05 * Math.sin(t * .9 + h.i), tilt = 0, lunge = 0, rise = 0, shake = 0;
-      const steer = to => { const err = wrap(limit(to, h, e) - h.dir); spin = clamp(err * 1.8, -e.giro, e.giro); return Math.abs(err); };
+      if (!h.g.visible) continue; const a = h.a, st = h.plan[h.n] || ['afuera'], view = Math.atan2(ex - h.x, ez - h.z), next = () => { h.n++; h.t = 0; h.said = false; }; let [what, A, B, Q = 1, trail] = st; h.t += dt; let want = 0, spin = 0, look = 0, nod = 0, low = 0, open = .06 + .05 * Math.sin(t * .9 + h.i), tilt = 0, lunge = 0, rise = 0, shake = 0; const V = e.v * h.pace, going = what === 'va' || what === 'pasa' || what === 'sale', fast = going && Q > 1.7;
+      if (what === 'hasta') { if (p.t > A) next(); what = B; A = A - p.t + h.t; B = 1; }
+      const steer = to => { const err = wrap(limit(to, h, e) - h.dir), g = e.giro * (fast ? 1.5 : 1); spin = clamp(err * 1.8, -g, g); return Math.abs(err); };
       // cada tanto cambia el punto que le llama la atencion
-      if ((h.next -= dt) < 0) { h.next = rnd2(1.1, 3.2) * (h.len > 6 ? 1.3 : .8); h.scan = Math.random() < .35 ? 0 : rnd2(-.65, .65); h.lean = rnd2(-.28, .28); }
-      if (what === 'va' || what === 'sale') {
-        let dx = A - h.x, dz = B - h.z; const far = Math.hypot(dx, dz); for (const o of herd) if (o !== h) { const ax = h.x - o.x, az = h.z - o.z, q = Math.hypot(ax, az) || 1, r = h.len * 1.05; if (q < r) { dx += ax / q * (r - q) * 2; dz += az / q * (r - q) * 2; } }
-        const err = steer(Math.atan2(dx, dz)), near = h.len > 6 ? .7 : .35; want = e.v * Q * (err > 1.2 ? .18 : lerp(1, .5, err / 1.2)); if (what === 'va') want = Math.min(want, e.v * (.25 + far * .45));
-        look = h.scan * .7;
+      if ((h.next -= dt) < 0) { h.next = rnd2(1.1, 3.2) * (h.len > 6 ? 1.3 : .8); h.scan = Math.random() < .35 ? clamp(wrap(view - h.dir), -1.2, 1.2) : rnd2(-.65, .65); h.lean = rnd2(-.28, .28); }
+      if (going) {
+        const out = what === 'sale', goal = out ? A * (edge(h.z) + e.atras * h.size + 4) : A; let dx = goal - h.x, dz = B - h.z; const far = Math.hypot(dx, dz), [px, pz, brake] = dodge(h, e); dx = dx / (far || 1) + px * .9; dz = dz / (far || 1) + pz * .9; { const k = Math.max(V, h.v) * (h.len < 5 ? .6 : .35) * dt; h.x += clamp(px, -1, 1) * k; h.z += clamp(pz, -1, 1) * k; }
+        const err = steer(Math.atan2(dx, dz)), near = what === 'pasa' ? (fast ? 1.7 : 1.2) : h.len > 6 ? .7 : .35; want = V * Q * lerp(1, h.len > 9 ? .4 : .5, clamp(err / 1.2)) * brake; if (what === 'va') want = Math.min(want, V * (.25 + far * .45));
+        look = h.scan * (fast ? .25 : .7);
         if (trail) {      // sigue un rastro: hocico al suelo de lado a lado; de golpe frena, levanta la cabeza y escucha
           if ((h.sn -= dt) < 0) { h.up = !h.up; h.sn = h.up ? rnd2(1.1, 2) : rnd2(2.4, 4.2); h.scan = Math.random() < .35 ? clamp(wrap(view - h.dir), -.9, .9) : pick([-1, 1]) * rnd2(.35, .8); h.next = 9; if (!h.up) sniff(e, h.x); }
           if (h.up) { want = 0; nod = .22; tilt = (h.lean || 0) * (h.len < 7 ? 1 : .35); open = .02; } else { const w = h.len > 6 ? 1.25 : 2.1; want *= .72; low = trail * (.9 + .1 * Math.sin(h.t * w * 2)); look = .46 * Math.sin(h.t * w + h.i * 2) * (.7 + .3 * Math.sin(h.t * .7)); shake = .012 * Math.sin(t * 21) * Math.max(0, Math.sin(t * 2.9)); }
         }
-        if (far < near || h.t > (trail ? 24 : 16) || what === 'va' && far < 2.2 && err > 1.7) next(); if (what === 'sale' && Math.abs(h.x) > Math.abs(A) - .5) h.n = h.plan.length;
+        if (out ? h.x * A > edge(h.z) + e.atras * h.size + .6 : far < near || h.t > (trail ? 24 : 18) || far < (what === 'pasa' ? 3.4 : 2.2) && err > 1.6) next();
       } else if (what === 'cara' || what === 'rumbo') { const err = steer(what === 'cara' ? view + A : A); if (what === 'cara') look = clamp(wrap(view - h.dir), -1.1, 1.1) * .8; if (err < .12 || h.t > 12) next(); }
+      else if (what === 'espera') { if (h.t > A) next(); } else if (what === 'aparece') { start(h, A, B); next(); }
+      else if (what === 'alerta') { look = clamp(wrap(B * 1.45 - h.dir), -1.2, 1.2); nod = .30; open = .02; if (h.t > A) next(); }
       else if (what !== 'afuera') {
         // quieto, haciendo lo suyo; si el que mira se corre, lo sigue con la cabeza y despues con el cuerpo
-        const u = h.t, on = smooth(0, .9, u) * smooth(A, A - .9, u), eyes = wrap(view - h.dir), face = clamp(eyes, -1.2, 1.2), hp = a.axis.at(-1).p, up = clamp(Math.atan2(ey - hp.y * h.size, Math.hypot(ex - h.x, ez - h.z) - hp.z * h.size), -.4, .5);
+        const u = h.t, on = smooth(0, .9, u) * smooth(A, A - .9, u), eyes = wrap(view - h.dir), face = Math.abs(eyes) > 2.2 ? h.scan : clamp(eyes, -1.2, 1.2), hp = a.axis.at(-1).p, up = clamp(Math.atan2(ey - hp.y * h.size, Math.hypot(ex - h.x, ez - h.z) - hp.z * h.size), -.4, .5);
         if (what === 'come') { const c = u % 3.4, bite = smooth(0, .6, c) * smooth(2.5, 1.7, c); low = on * lerp(.45, 1, bite); look = h.scan * .5 + .10 * Math.sin(u * 1.3); shake = on * .05 * smooth(1.2, 1.45, c) * smooth(1.9, 1.6, c) * Math.sin(u * 16); open += .13 * on * (.5 + .5 * Math.sin(u * 7)) * (1 - bite * .4); }      // muerde, arranca y mastica
         else if (what === 'huele') { const k = Math.floor(u / .95); low = on * ((e.rastro || .9) + .06 * Math.sin(u * 2.3)); look = [-.5, -.15, .35, .6, .1][k % 5] * (h.i % 2 ? -1 : 1); shake = on * .014 * Math.sin(t * 21) * Math.max(0, Math.sin(u * 6.6)); if (Math.floor((u - dt) / .95) !== k && k % 2 === 1) sniff(e, h.x); }      // olfatea de a puntos, como un perro
-        else if (what === 'escucha') { look = u < A * .5 ? h.scan || .4 : face; nod = .24 * on; tilt = (h.lean || .2) * on * (h.len < 7 ? 1 : .45); open = .02; if (Math.abs(eyes) > 1.6) steer(view); }
+        else if (what === 'escucha') { look = u < A * .5 ? h.scan || .4 : face; nod = .24 * on; tilt = (h.lean || .2) * on * (h.len < 7 ? 1 : .45); open = .02; if (!B && Math.abs(eyes) > 1.6) steer(view); }
         else if (what === 'ramonea') { nod = on * (.22 + .10 * Math.sin(u * 1.1) + .5 * (h.lean || 0)); look = h.scan; shake = on * .03 * Math.sin(u * 13) * Math.max(0, Math.sin(u * 1.7) - .6); open += .12 * on * (.5 + .5 * Math.sin(u * 5)); }
         else if (what === 'topa') { const c = u % 2, hit = smooth(.7, 1, c) * smooth(1.6, 1.05, c); steer(h.i ? Math.PI / 2 : -Math.PI / 2); low = on * .34; lunge = on * (hit * .62 - smooth(.1, .6, c) * smooth(1, .7, c) * .25) * h.a.height; if (c > 1 && c - dt <= 1 && !h.i) thump(h.x - 2, e, 2.2); }
-        else { look = face; nod = up * .7 * on; tilt = (h.lean || 0) * on * (h.len < 7 ? 1 : .4); if (what !== 'ruge' && Math.abs(eyes) > .75) steer(view); }
+        else { look = face; nod = up * .7 * on; tilt = (h.lean || 0) * on * (h.len < 7 ? 1 : .4); if (what !== 'ruge' && !B && Math.abs(eyes) > .75) steer(view); }
         if (what === 'sacude') { look += .32 * Math.sin(u * 8.5) * smooth(.8, 1.3, u) * smooth(3, 2.2, u); tilt += .18 * Math.sin(u * 8.5 + 1) * smooth(.8, 1.3, u) * smooth(3, 2.2, u); }
         if (what === 'ruge') {      // toma aire agachandose, tira el cuello para arriba y ruge; despues baja la cabeza de a poco
           const air = smooth(.5, 1.05, u) * smooth(1.35, 1.1, u), r = smooth(1.12, 1.5, u) * smooth(4.7, 3.6, u); low = air * .42; open = lerp(.03 + air * .16, 1, r); rise = r; tilt = 0; nod = 0;
@@ -162,12 +210,13 @@ export async function create({ gltf, model, texture, sound }) {
         if (what === 'llama') { const q = u - .9, r = smooth(0, .5, q) * smooth(3.1, 2.3, q); open = Math.max(open, r * (.92 + .08 * Math.sin(q * 31))); rise = r; shake = .02 * Math.sin(q * 27) * r; look = look * (1 - .25 * r) + .14 * Math.sin(q * 2.6) * r; tilt *= 1 - r; lunge = r * .10 * a.height; }
         if (!h.said && u > .7) { h.said = true; if (what === 'ruge' || what === 'llama' || !h.i && what !== 'huele' && what !== 'escucha') speak(e, what); } if (u > A) next();
       }
-      h.v += clamp(want - h.v, -dt * e.v * .9, dt * e.v * .7); h.w += clamp(spin - h.w, -dt * e.giro * 2.4, dt * e.giro * 2.4); h.dir = wrap(h.dir + h.w * dt); h.x += Math.sin(h.dir) * h.v * dt; h.z += Math.cos(h.dir) * h.v * dt;
+      h.v += clamp(want - h.v, -dt * V * (h.v > V * 1.4 ? 2 : .9), dt * V * (fast ? 1.9 : .7)); h.w += clamp(spin - h.w, -dt * e.giro * 2.4, dt * e.giro * 2.4); h.dir = wrap(h.dir + h.w * dt); h.x += Math.sin(h.dir) * h.v * dt; h.z += Math.cos(h.dir) * h.v * dt; { const c = Math.cos(h.dir) * h.size, nose = c * e.frente, tail = -c * e.atras; h.z = clamp(h.z, -7.3 - Math.min(nose, tail), 7.6 - Math.max(nose, tail)); }
       h.g.position.set(h.x, height(h.x, h.z), h.z); h.g.rotation.y = h.dir; const W = h.len > 6 ? 4.6 : 9, vel = h.vel ??= {}, ease = (k, to, r = 1) => { const w = W * r, n = 2, s = dt / n; for (let i = 0; i < n; i++) { vel[k] = (vel[k] || 0) + (w * w * (to - a[k]) - 1.7 * w * (vel[k] || 0)) * s; a[k] += vel[k] * s; } };      // resorte: la cabeza arranca, llega y se clava, no flota
       ease('look', look); ease('nod', nod); ease('low', low, .8); ease('tilt', tilt); ease('rise', rise, 1.7); ease('open', clamp(open), 2.2); a.shake = shake; a.lunge += (lunge - a.lunge) * Math.min(1, dt * 14); ease('turn', clamp(h.w / e.giro, -1, 1) * .30, .6);
-      if (a.step(dt, t, h.v / h.size, h.w) && Math.abs(h.x) < 9) thump(h.x, e);
+      if (a.step(dt, t, h.v / h.size, h.w) && Math.abs(h.x) < 9) thump(h.x, e, h.talla / Math.sqrt(herd.length) * (1 + .5 * a.gallop));
     }
-    const c = herd.reduce((s, h) => [s[0] + (h.x + Math.sin(h.dir) * h.len * .16) / herd.length, s[1] + h.z / herd.length], [0, 0]); U.spot.value.lerp(at.set(clamp(c[0], -7, 7), Math.min(2.6, herd[0].len * .16), c[1]), 1 - Math.exp(-dt * 1.8));
+    let sx = 0, sy = 0, sz = 0, sw = 0; for (const h of herd) if (h.g.visible) { const near = Math.exp(-((h.x / 3.2) ** 2)) * h.size + 1e-4; sx += near * (h.x + Math.sin(h.dir) * h.len * .16); sy += near * h.len; sz += near * h.z; sw += near; }
+    if (sw > .02) U.spot.value.lerp(at.set(clamp(sx / sw, -7, 7), Math.min(2.6, sy / sw * .16), sz / sw), 1 - Math.exp(-dt * 2.6));      // el reflector busca al grupo que esta al medio
   }
 
   // ───────── sonido
@@ -191,5 +240,5 @@ export async function create({ gltf, model, texture, sound }) {
     const k = root.getWorldScale(sc).x; if (!size || Math.abs(k / size - 1) > .01) { size = k; const c = sun.shadow.camera; c.left = -1.15 * k; c.right = 1.15 * k; c.top = k; c.bottom = -.75 * k; c.near = .5 * k; c.far = 4.5 * k; c.updateProjectionMatrix(); sun.shadow.normalBias = .0035 * k; sun.shadow.bias = -.0012; }
   }
   const log = () => who ? { title: ESPECIES[who].title, text: ESPECIES[who].text } : null;
-  return { root, setSun, update, heard, light: paper.value, log, opening() { first = true; if (herd.length) enter(1); say('puerta', .9); }, lite(on) { slow = on; sun.shadow.autoUpdate = !on; for (const o of herbs) o.count = on ? Math.ceil(o.full / 2) : o.full; } };
+  return { root, setSun, update, heard, light: paper.value, log, opening() { first = true; if (herd.length) enter(); say('puerta', .9); }, lite(on) { slow = on; sun.shadow.autoUpdate = !on; for (const o of herbs) o.count = on ? Math.ceil(o.full / 2) : o.full; } };
 }

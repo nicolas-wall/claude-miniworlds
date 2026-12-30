@@ -33,20 +33,21 @@ export class Animal {
   /** v: metros por segundo (0 = quieto). spin: giro en radianes por segundo. Devuelve true cuando un pie toca el suelo. */
   step(dt, t, v, spin = 0) {
     // el paso se acorta al frenar y la cadencia no cambia: asi el pie apoyado siempre retrocede justo a la velocidad v
-    const H = this.how, D = H.apoyo ?? .62, full = H.paso * this.height, run = Math.max(1, v / H.v), hold = full / (H.v * run), T = t + this.seed, pace = clamp(v / H.v), go = this.go = Math.max(pace, clamp(Math.abs(spin) / (H.giro * .5)) * .75); if (go > .02) this.phase += dt * D / hold;
+    // al correr (g) el pie apoya menos tiempo, las patas van en diagonal y el cuerpo rebota y se estira
+    const H = this.how, g = this.gallop = ease(clamp((v / H.v - 1.25) / 1.1)), D = (H.apoyo ?? .62) * (1 - .36 * g), full = H.paso * this.height, run = Math.max(1, v / H.v), hold = full / (H.v * run), T = t + this.seed, pace = clamp(v / H.v), go = this.go = Math.max(pace, clamp(Math.abs(spin) / (H.giro * .5)) * .75); if (go > .02) this.phase += dt * D / hold;
     const w = this.phase * 2 * PI, rest = 1 - go, bird = this.legs[0].bird, was = this.beat, N = this.axis.length; this.beat = Math.floor(this.phase * (bird ? 2 : 4) + .5);
     // cuerpo: sube y baja con cada paso, y se hamaca hacia la pata que apoya
-    const bob = Math.cos(w * 2) * go, sway = Math.sin(w) * go, base = V((sway * .018 + rest * .022 * Math.sin(T * .47)) * this.height, this.root.y - this.height * (.012 * go * (1 + bob) + .035 * go * (H.baja ?? 1)) + Math.sin(T * 1.25) * .004 * this.height - this.low * (bird ? .09 : 0) * this.height, this.root.z + this.lunge), roll = new THREE.Quaternion().setFromAxisAngle(Z, -sway * (bird ? .045 : .03));
+    const bob = Math.cos(w * 2) * go, sway = Math.sin(w) * go, base = V((sway * .018 + rest * .022 * Math.sin(T * .47)) * this.height, this.root.y - this.height * (.012 * go * (1 + bob) + .035 * go * (H.baja ?? 1)) + Math.sin(T * 1.25) * .004 * this.height - g * (.03 * Math.cos(w * 2 - 2 * PI * D) + (bird ? .05 : .01)) * this.height - this.low * (bird ? .09 : 0) * this.height, this.root.z + this.lunge), roll = new THREE.Quaternion().setFromAxisAngle(Z, -sway * (bird ? .045 : .03));
     let p = base.clone();
     this.axis.forEach((s, k) => {
       const n = k - 2, f = n < 0 ? 0 : 1 / (this.nNeck + 1), last = k === N - 1, yaw = -sway * (k === 0 ? .05 : -.03) + f * (this.look + .10 * Math.sin(T * .43) * (1 - go * .5)) + this.turn * (k < 2 ? .3 : .5 * f); let pitch = s.pitch + (H.cuello?.[k] ?? 0);
-      if (n >= 0) pitch += this.rise * (last ? H.grito?.[1] ?? .55 : (H.grito?.[0] ?? .6) * (.7 + .3 * k / N)) + this.shake * (last ? 1 : .4) - (last ? H.hocico?.[1] ?? 0 : H.hocico?.[0] ?? 0) * this.low + f * (this.nod - (last ? .1 : 1.5) * this.low + .05 * Math.sin(w * 2 + .9 - k * .3) * go + .035 * Math.sin(T * .8 - k * .5)); else pitch += .010 * bob - (bird ? .26 : .05) * this.low + (bird ? .13 : .03) * this.rise;
+      if (n >= 0) pitch += this.rise * (last ? H.grito?.[1] ?? .55 : (H.grito?.[0] ?? .6) * (.7 + .3 * k / N)) + this.shake * (last ? 1 : .4) - (last ? H.hocico?.[1] ?? 0 : H.hocico?.[0] ?? 0) * this.low + f * (this.nod - (bird ? .30 : .12) * g - (last ? .1 : 1.5) * this.low + .05 * Math.sin(w * 2 + .9 - k * .3) * go + .035 * Math.sin(T * .8 - k * .5)); else pitch += .010 * bob - g * (bird ? .10 : .03 * Math.sin(w * 2)) - (bird ? .26 : .05) * this.low + (bird ? .13 : .03) * this.rise;
       a1.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)); s.q.setFromUnitVectors(s.dir, a1); if (k < 2) s.q.premultiply(roll); if (last) s.q.premultiply(q2.setFromAxisAngle(a1, this.tilt)); s.p.copy(p); this.put(s.i, s.p, s.q); p.addScaledVector(a1, s.len);
     });
     // cola: una onda que baja desde la cadera
     p = base.clone(); const nt = this.tail.length;
     this.tail.forEach((s, k) => {
-      const u = k / (nt - 1), yaw = -(.05 * sway + u * ((.10 + .10 * go) * Math.sin(w - u * 2.2 + .6) * go + .16 * Math.sin(T * .55 - u * 1.7) * (H.cola ?? 1) + this.turn * .8)), pitch = clamp(s.pitch * (H.recta ?? .6), -.45, .4) + u * .05 * Math.sin(w * 2 - u * 2) * go + (H.levanta ?? 0) * u + (bird ? .20 : 0) * this.low * (1 - u) - (bird ? .16 : 0) * this.rise * (1 - u * .5);
+      const u = k / (nt - 1), yaw = -(.05 * sway + u * ((.10 + .10 * go) * Math.sin(w - u * 2.2 + .6) * go + .16 * Math.sin(T * .55 - u * 1.7) * (H.cola ?? 1) * (1 - .6 * g) + this.turn * .8)), pitch = clamp(s.pitch * (H.recta ?? .6), -.45, .4) + u * .05 * Math.sin(w * 2 - u * 2) * go + (H.levanta ?? 0) * u + g * .12 * (1 - u) + (bird ? .20 : 0) * this.low * (1 - u) - (bird ? .16 : 0) * this.rise * (1 - u * .5);
       a1.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)); s.q.setFromUnitVectors(s.dir, a1); s.p.copy(p); this.put(s.i, s.p, s.q); p.addScaledVector(a1, s.len);
     });
     if (this.jaw) { const h = this.axis[N - 1], j = this.jaw; q1.copy(h.q).multiply(q2.setFromAxisAngle(j.hinge, (H.boca ?? 0) * (1 - this.open))); j.p.copy(j.off).applyQuaternion(h.q).add(h.p); this.put(j.i, j.p, q1); }
@@ -56,10 +57,10 @@ export class Animal {
     return go > .1 && this.beat !== was;
   }
   leg(L, v, spin, hold, D, go) {
-    const H = this.how, off = L.bird ? (L.left ? 0 : .5) : { HL: 0, FL: .25, HR: .5, FR: .75 }[(L.front ? 'F' : 'H') + (L.left ? 'L' : 'R')], u = ((this.phase + off) % 1 + 1) % 1, [l1, l2, l3] = L.l, lt = L.l.at(-1), stance = u < D, k = stance ? u / D : (u - D) / (1 - D);
+    const H = this.how, g = this.gallop, off = L.bird ? (L.left ? 0 : .5) : { HL: 0, FL: .25 + .22 * g, HR: .5, FR: .75 + .22 * g }[(L.front ? 'F' : 'H') + (L.left ? 'L' : 'R')], u = ((this.phase + off) % 1 + 1) % 1, [l1, l2, l3] = L.l, lt = L.l.at(-1), stance = u < D, k = stance ? u / D : (u - D) / (1 - D);
     const hip = L.hip.clone().applyQuaternion(L.from.q); hip.x = L.hip.x; hip.add(L.from.p);
     // el pie: apoyado va derecho hacia atras; en el aire vuelve por arriba
-    const s = stance ? .5 - k : -.5 + ease(k), up = stance ? 0 : Math.sin(PI * Math.pow(k, .8)) * this.height * (H.alza ?? .13) * go, roll = (stance ? Math.pow(clamp((k - .62) / .38), 1.5) : 1 - k) * go;
+    const s = stance ? .5 - k : -.5 + ease(k), up = stance ? 0 : Math.sin(PI * Math.pow(k, .8)) * this.height * (H.alza ?? .13) * (1 + .7 * g) * go, roll = (stance ? Math.pow(clamp((k - .62) / .38), 1.5) : 1 - k) * go;
     // el cuerpo avanza y gira sobre el pie: visto desde el cuerpo, el pie recorre el arco al reves
     const tm = -s * hold, th = spin * tm, fx = L.x0, fz = L.z0 + (H.centro ?? 0) * this.height + (1 - go) * this.height * (L.left === L.front ? -.09 : .09) - v * tm, F = V(fx * Math.cos(th) - fz * Math.sin(th), L.foot.y + up + roll * lt * .32, fx * Math.sin(th) + fz * Math.cos(th)), toe = L.toe - (stance ? roll * .75 : (Math.sin(PI * clamp(k * 1.15)) * .75 + (1 - k) * .75) * go); let ankle = F;
     if (L.bird) { const mid = H.pie ?? .5, a0 = mid + .22 * go, a9 = mid - .85 * go, a = stance ? lerp(a0, a9, Math.pow(k, 1.35)) : lerp(a9, a0, ease(k)) - Math.sin(PI * k) * .35 * go; ankle = V(F.x, F.y + l3 * Math.cos(a), F.z - l3 * Math.sin(a)); }
